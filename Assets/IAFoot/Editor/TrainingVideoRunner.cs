@@ -86,6 +86,11 @@ namespace IAFoot.EditorTools
                 bridgeSettings.ApplyModifiedPropertiesWithoutUndo();
             }
 
+            // 2v2 / 3v3 : duplique le premier joueur de chaque équipe (avec son FootAgent, son bot...) avant Play.
+            // Les copies d'arènes clonent l'arène de la scène et en héritent ; les apparitions aléatoires les placent.
+            int teamSize = int.Parse(Arg("teamSize", "1"));
+            int addedPlayers = teamSize > 1 ? ExpandTeams(teamSize) : 0;
+
             // Réglages de l'arène de la scène, avant Play : les copies (Clone Scene Arena) en héritent.
             // Récompenses : -distanceToBall, -ballTouch, -ballTowardGoal, -timePerSecond (absent = réglage de la scène).
             var rewardArgs = new (string arg, string property)[]
@@ -102,6 +107,14 @@ namespace IAFoot.EditorTools
             foreach (FootAgent agent in UnityEngine.Object.FindObjectsByType<FootAgent>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 var settings = new SerializedObject(agent);
+                if (teamSize > 1)
+                {
+                    // Tous les autres joueurs doivent tenir dans le vecteur d'observations.
+                    SerializedProperty mates = settings.FindProperty("maxTeammates");
+                    SerializedProperty opps = settings.FindProperty("maxOpponents");
+                    mates.intValue = Mathf.Max(mates.intValue, teamSize - 1);
+                    opps.intValue = Mathf.Max(opps.intValue, teamSize);
+                }
                 foreach ((string arg, string property) in rewardArgs)
                 {
                     string value = Arg(arg, "");
@@ -141,7 +154,8 @@ namespace IAFoot.EditorTools
                       (opponent == "bot" ? $"bot scripté ({bots} joueur(s) de l'arène de scène)" : "réglage de la scène") +
                       (recorders > 0 ? (recordBot ? $" | le bot enregistre ses parties en démonstrateur 'FootDemo' ({recorders} joueur(s))"
                                                   : $" | l'adversaire figé enregistre ses parties ({recorders} joueur(s))") : "") +
-                      (port != "" ? $" | port {port}" : ""));
+                      (port != "" ? $" | port {port}" : "") +
+                      (teamSize > 1 ? $" | {teamSize}v{teamSize} ({addedPlayers} joueur(s) ajouté(s) dans l'arène de scène)" : ""));
 
             SessionState.SetBool(Key, true);
             EditorApplication.update -= Tick;
@@ -149,6 +163,32 @@ namespace IAFoot.EditorTools
             EditorApplication.EnterPlaymode();
             Debug.Log($"[TrainingVideoRunner] Play : {Int("arenas")} arène(s), {Int("fps")} i/s max, clip de {Int("clipSeconds")} s " +
                       $"toutes les {Int("clipEvery")} s dans {videoDir}");
+        }
+
+        /// <summary>Complète chaque équipe de chaque arène de la scène à `size` joueurs (copies du premier joueur).</summary>
+        static int ExpandTeams(int size)
+        {
+            int added = 0;
+            foreach (MatchManager match in UnityEngine.Object.FindObjectsByType<MatchManager>(FindObjectsSortMode.None))
+            {
+                foreach (TeamSetup team in match.teams)
+                {
+                    PlayerController template = team.players.Find(p => p);
+                    if (!template)
+                        continue;
+                    team.players.RemoveAll(p => !p);
+                    for (int i = team.players.Count; i < size; i++)
+                    {
+                        GameObject copy = UnityEngine.Object.Instantiate(template.gameObject, template.transform.parent);
+                        copy.name = $"{template.name} ({i + 1})";
+                        copy.transform.position += template.transform.right * (0.3f * i);
+                        team.players.Add(copy.GetComponent<PlayerController>());
+                        added++;
+                    }
+                }
+                EditorUtility.SetDirty(match);
+            }
+            return added;
         }
 
         static void Tick()
