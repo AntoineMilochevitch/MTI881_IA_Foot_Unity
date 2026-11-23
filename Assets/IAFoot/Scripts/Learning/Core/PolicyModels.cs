@@ -148,6 +148,7 @@ namespace IAFoot.Learning
             ["linear"] = DenseLayer.Build,
             ["activation"] = ActivationLayer.Build,
             ["layer_norm"] = LayerNormLayer.Build,
+            ["categorical_q"] = CategoricalQLayer.Build,
         };
 
         public static void Register(string type, Builder builder) => Builders[type] = builder;
@@ -369,6 +370,50 @@ namespace IAFoot.Learning
         }
 
         public string Describe() => $"layer_norm({size})";
+    }
+
+    /// <summary>
+    /// Tête de DQN catégorique (C51) : l'entrée contient, pour chaque action, les logits de ses N atomes
+    /// ([actions × N], action par action). Sortie : Q(a) = Σ_i softmax(logits_a)_i · z_i, une valeur par action.
+    /// </summary>
+    public sealed class CategoricalQLayer : ILayer
+    {
+        readonly float[] support;
+        readonly int actions;
+        readonly int atoms;
+        readonly float[] buffer;
+
+        public CategoricalQLayer(float[] support, int actions)
+        {
+            if (support.Length == 0 || actions <= 0)
+                throw new FormatException("categorical_q : 'support' vide ou 'actions' invalide");
+            this.support = support;
+            this.actions = actions;
+            atoms = support.Length;
+            buffer = new float[atoms];
+        }
+
+        public static ILayer Build(Dictionary<string, object> spec, ModelBuildContext context) =>
+            new CategoricalQLayer(context.Require(spec, "support", "categorical_q").AsFloats(), spec.GetInt("actions"));
+
+        public int GetOutputSize(int size) =>
+            size == actions * atoms ? actions
+                : throw new FormatException($"categorical_q : attend {actions * atoms} entrées, en reçoit {size}");
+
+        public void Forward(float[] input, float[] output)
+        {
+            for (int a = 0; a < actions; a++)
+            {
+                Array.Copy(input, a * atoms, buffer, 0, atoms);
+                Activations.Softmax(buffer);
+                float q = 0f;
+                for (int i = 0; i < atoms; i++)
+                    q += buffer[i] * support[i];
+                output[a] = q;
+            }
+        }
+
+        public string Describe() => $"categorical_q({actions} actions × {atoms} atomes)";
     }
 
     /// <summary>Suite de couches appliquées l'une après l'autre : couvre les MLP et les modèles linéaires.</summary>

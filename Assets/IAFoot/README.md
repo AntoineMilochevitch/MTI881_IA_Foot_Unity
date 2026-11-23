@@ -121,7 +121,7 @@ Mise en route :
 |---|---|
 | `Learning/FootAgent` | cerveau IA d'un joueur : observe, demande une action à la politique, l'applique, calcule les récompenses, enregistre la transition |
 | `Learning/TrainingBridge` | un par scène : regroupe les transitions, envoie un batch au seuil `Batch Size`, reçoit et installe les modèles |
-| `Learning/FootSpaces` | définition des observations (45 valeurs, repère d'équipe) et des actions (7 valeurs) |
+| `Learning/FootSpaces` | définition des observations (28 + 10 par autre joueur : 58 en 1v1 avec les réglages par défaut, repère d'équipe) et des actions (7 valeurs) |
 | `Learning/Core/` | C# pur sans dépendance Unity : protocole, modèles, décodeurs d'actions, buffer, client TCP |
 
 À savoir :
@@ -186,3 +186,35 @@ et modèles, définir `IAFOOT_CHECK_PYTHON=1` et lancer avant `python train.py -
 self-play pour vérifier que les copies suivent bien les réglages de la scène. `IAFOOT_CHECK_PORT`
 permet d'utiliser un serveur de test distinct. Les tests vérifient aussi qu'un reset n'affecte pas
 un autre terrain. Le serveur utilisé dans ce cas doit charger les deux politiques.
+
+## Entraînement sans surveillance et vidéo (`TrainingVideoRunner`)
+`Assets/IAFoot/Editor/TrainingVideoRunner.cs` lance la Demo Scene en Play en **batchmode** (sans fenêtre), pour
+entraîner pendant des heures sans faire chauffer la machine :
+- plafond de 30 images/s (`-fps`) : sans lui, Unity tourne à pleine vitesse en batchmode ;
+- caméra coupée hors des clips, et un clip MP4 à vitesse réelle toutes les `-clipEvery` secondes (Unity Recorder),
+  filmé d'en haut sur l'arène n°0, dans `-videoDir` (par défaut `Recordings/`, ignoré par git) ;
+- réglages appliqués à l'arène de la scène avant Play (les copies en héritent), **sans modifier la scène** :
+  nombre d'arènes, récompenses, adversaire, port.
+
+```powershell
+& 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Unity.exe' -batchmode -projectPath . `
+  -executeMethod IAFoot.EditorTools.TrainingVideoRunner.Run -arenas 16 -fps 30 `
+  -clipEvery 1200 -clipSeconds 60 -videoDir Recordings\mon_run -opponent snapshot -recordSnapshot true `
+  -distanceToBall 0.02 -ballTouch 0 -logFile Logs\mon_run.log
+```
+
+| Option | Effet |
+| --- | --- |
+| `-opponent snapshot` / `bot` | Rouge = adversaire figé envoyé par Python (`FootSnapshot`), ou bot scripté (`SimpleBotInput`) |
+| `-recordSnapshot true` | l'adversaire figé enregistre aussi ses parties : deux fois plus de données pour un DQN (hors politique) |
+| `-distanceToBall`, `-ballTouch`, `-ballTowardGoal`, `-timePerSecond` | récompenses des `FootAgent` (absent = valeur de la scène) |
+| `-port` | port du serveur Python (ex. une évaluation sur 5006 pendant un entraînement sur 5005) |
+
+Arrêt propre : créer le fichier `<videoDir>/STOP`. Unity quitte Play, et Python sauvegarde son checkpoint.
+
+**Plus vite** : le thread principal d'Unity plafonne vers 16 arènes. Au-delà, on lance **plusieurs instances** sur des
+copies du projet (Assets, Packages, ProjectSettings copiés dans un dossier **au chemin court**, sinon Windows casse le
+cache de paquets), toutes connectées au même serveur Python.
+
+**Filmer à la main** : Window > General > Recorder > Recorder Window, Add Recorder > Movie (source Game View, MP4),
+puis Start Recording pendant Play. En x10, la vidéo est accélérée x10 (cadence d'images fixe).

@@ -50,7 +50,9 @@ namespace IAFoot.Learning
         const int SelfSize = 15;
         const int BallSize = 9;
         const int GoalSize = 4;
-        const int OtherSize = 6;
+        // Par autre joueur : présence, position et vitesse relatives, étourdi, orientation (pour anticiper un tir
+        // ou un tacle), tacle en cours, ballon à portée de frappe.
+        const int OtherSize = 10;
 
         public static int Size(int maxTeammates, int maxOpponents) =>
             SelfSize + BallSize + GoalSize + (maxTeammates + maxOpponents) * OtherSize;
@@ -86,6 +88,10 @@ namespace IAFoot.Learning
             names.Add($"{prefix}_vel_x");
             names.Add($"{prefix}_vel_z");
             names.Add($"{prefix}_stunned");
+            names.Add($"{prefix}_forward_x");
+            names.Add($"{prefix}_forward_z");
+            names.Add($"{prefix}_tackling");
+            names.Add($"{prefix}_can_kick");
         }
 
         public static void Write(float[] obs, PlayerController self, MatchManager match,
@@ -157,12 +163,17 @@ namespace IAFoot.Learning
 
                 Vector3 relative = match.ToTeamFrame(self.Team, other.Position) / positionScale - selfPosition;
                 Vector3 velocity = match.DirectionToTeamFrame(self.Team, other.Velocity) / velocityScale;
+                Vector3 forward = match.DirectionToTeamFrame(self.Team, other.Forward);
                 obs[k++] = 1f;
                 obs[k++] = relative.x;
                 obs[k++] = relative.z;
                 obs[k++] = velocity.x;
                 obs[k++] = velocity.z;
                 obs[k++] = other.IsStunned ? 1f : 0f;
+                obs[k++] = forward.x;
+                obs[k++] = forward.z;
+                obs[k++] = other.IsTackling ? 1f : 0f;
+                obs[k++] = other.CanKickBall() ? 1f : 0f;
                 written++;
             }
 
