@@ -20,7 +20,7 @@ namespace IAFoot.EditorTools
     ///
     /// Unity.exe -batchmode -projectPath . -executeMethod IAFoot.EditorTools.TrainingVideoRunner.Run
     ///     -arenas 16 -fps 30 -clipEvery 1200 -clipSeconds 60 -videoDir Recordings/rainbow_1v1
-    ///     [-opponent snapshot|bot] [-recordSnapshot true] [-port 5005]
+    ///     [-opponent snapshot|bot] [-recordSnapshot true] [-recordBot true] [-port 5005]
     ///     [-distanceToBall 0.02] [-ballTouch 0] [-ballTowardGoal 0.1] [-timePerSecond -0.005]
     /// Plusieurs instances (copies du projet) peuvent alimenter le même serveur Python pour aller plus vite.
     /// Arrêt propre : créer le fichier &lt;videoDir&gt;/STOP (Unity quitte Play, Python sauvegarde son checkpoint).
@@ -95,6 +95,9 @@ namespace IAFoot.EditorTools
             };
             string opponent = Arg("opponent", "snapshot");
             bool recordSnapshot = Arg("recordSnapshot", "false") == "true";
+            // Avec -opponent bot : le FootAgent du bot reste actif en démonstrateur (comportement FootDemo) et
+            // enregistre les parties du bot pour l'apprentissage par imitation (Python --demo-ratio).
+            bool recordBot = Arg("recordBot", "false") == "true";
             int bots = 0, recorders = 0;
             foreach (FootAgent agent in UnityEngine.Object.FindObjectsByType<FootAgent>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
@@ -112,11 +115,19 @@ namespace IAFoot.EditorTools
                     settings.FindProperty("recordExperience").boolValue = true;
                     recorders++;
                 }
+                bool demonstrate = opponent == "bot" && snapshot && recordBot && agent.GetComponent<SimpleBotInput>();
+                if (demonstrate)
+                {
+                    settings.FindProperty("demonstrator").boolValue = true;
+                    settings.FindProperty("recordExperience").boolValue = true;
+                    settings.FindProperty("behaviorName").stringValue = "FootDemo";
+                    recorders++;
+                }
                 settings.ApplyModifiedPropertiesWithoutUndo();
                 // Évaluation ou entraînement contre le bot : l'adversaire figé cède la place au bot scripté.
                 if (opponent == "bot" && snapshot)
                 {
-                    agent.enabled = false;
+                    agent.enabled = demonstrate;
                     SimpleBotInput bot = agent.GetComponent<SimpleBotInput>();
                     if (bot)
                     {
@@ -128,7 +139,8 @@ namespace IAFoot.EditorTools
             string rewards = string.Join(", ", Array.ConvertAll(rewardArgs, r => $"{r.arg}={(Arg(r.arg, "") == "" ? "scène" : Arg(r.arg, ""))}"));
             Debug.Log($"[TrainingVideoRunner] Récompenses : {rewards} | adversaire : " +
                       (opponent == "bot" ? $"bot scripté ({bots} joueur(s) de l'arène de scène)" : "réglage de la scène") +
-                      (recorders > 0 ? $" | l'adversaire figé enregistre ses parties ({recorders} joueur(s))" : "") +
+                      (recorders > 0 ? (recordBot ? $" | le bot enregistre ses parties en démonstrateur 'FootDemo' ({recorders} joueur(s))"
+                                                  : $" | l'adversaire figé enregistre ses parties ({recorders} joueur(s))") : "") +
                       (port != "" ? $" | port {port}" : ""));
 
             SessionState.SetBool(Key, true);

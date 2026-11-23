@@ -43,6 +43,9 @@ namespace IAFoot.Learning
         [SerializeField] bool recordExperience = true;
         [Tooltip("Graine du générateur aléatoire (0 = différente à chaque lancement).")]
         [SerializeField] int seed;
+        [Tooltip("Démonstrateur : un autre script (ex. SimpleBotInput) pilote le joueur. L'agent n'agit pas : il " +
+                 "enregistre les actions réellement jouées (déplacement moyen, tir, tacle) pour l'apprentissage par imitation.")]
+        [SerializeField] bool demonstrator;
 
         [Header("Observations")]
         [Tooltip("Nombre d'emplacements de coéquipiers dans le vecteur d'observations.")]
@@ -87,6 +90,13 @@ namespace IAFoot.Learning
         float pendingReward;
         float episodeReturn;
         SoccerBall subscribedBall;
+
+        // Démonstrateur : ce que le joueur a fait depuis la dernière décision.
+        Vector3 demoMoveSum;
+        int demoMoveCount;
+        bool demoShot;
+        float demoShotPower;
+        bool demoTackle;
 
         void Awake() => player = GetComponent<PlayerController>();
 
@@ -136,6 +146,8 @@ namespace IAFoot.Learning
             match.RoundEnding += OnRoundEnding;
             match.MatchEnded += OnMatchEnded;
             player.TackleHit += OnTackleHit;
+            player.Kicked += OnKicked;
+            player.TackleStarted += OnTackleStarted;
             if (match.Ball)
             {
                 subscribedBall = match.Ball;
@@ -165,7 +177,11 @@ namespace IAFoot.Learning
                 match.MatchEnded -= OnMatchEnded;
             }
             if (player)
+            {
                 player.TackleHit -= OnTackleHit;
+                player.Kicked -= OnKicked;
+                player.TackleStarted -= OnTackleStarted;
+            }
             if (subscribedBall)
                 subscribedBall.Touched -= OnBallTouched;
             if (bridge)
@@ -205,6 +221,20 @@ namespace IAFoot.Learning
                 pendingReward += rewards.tackleHit;
         }
 
+        void OnKicked(PlayerController kicker, float power, bool hitBall)
+        {
+            if (!demonstrator)
+                return;
+            demoShot = true;
+            demoShotPower = Mathf.Max(demoShotPower, power);
+        }
+
+        void OnTackleStarted(PlayerController tackler)
+        {
+            if (demonstrator)
+                demoTackle = true;
+        }
+
         // ------------------------------------------------------------------ Boucle de décision
 
         void FixedUpdate()
@@ -213,6 +243,11 @@ namespace IAFoot.Learning
                 return;
 
             AccumulateShaping(Time.fixedDeltaTime);
+            if (demonstrator)
+            {
+                demoMoveSum += player.MoveInput;
+                demoMoveCount++;
+            }
             if (physicsSteps++ % decisionPeriod == 0)
                 Decide();
         }
@@ -231,6 +266,18 @@ namespace IAFoot.Learning
                     match.RestartRound(); // coupe aussi l'épisode des autres agents de l'arène (RoundEnding)
                     return;
                 }
+            }
+
+            if (demonstrator)
+            {
+                // Le joueur est piloté ailleurs : l'action de cette décision sera connue à la suivante.
+                ResetDemonstration();
+                Array.Copy(observation, lastObservation, observation.Length);
+                lastActionIndex = -1;
+                lastLogProbability = 0f;
+                lastModelVersion = 0;
+                hasPrevious = true;
+                return;
             }
 
             Policy policy = channel.Policy;
@@ -302,6 +349,8 @@ namespace IAFoot.Learning
         /// <summary>Clôt la transition ouverte à la décision précédente ; `observation` contient l'observation suivante.</summary>
         void RecordTransition(bool terminated, bool truncated)
         {
+            if (demonstrator)
+                WriteDemonstrationAction();
             if (recordExperience)
             {
                 bridge.Record(channel, AgentId, episodeId, step, lastObservation, lastAction, lastActionIndex,
@@ -311,6 +360,31 @@ namespace IAFoot.Learning
             episodeReturn += pendingReward;
             pendingReward = 0f;
             step++;
+        }
+
+        /// <summary>
+        /// Action jouée depuis la décision précédente, dans le format de <see cref="FootActions"/> (repère d'équipe) :
+        /// déplacement moyen, tir (intensité maximale) et tacle. Python la ramène à la ligne la plus proche de sa table.
+        /// </summary>
+        void WriteDemonstrationAction()
+        {
+            Vector3 move = demoMoveCount > 0 ? demoMoveSum / demoMoveCount : player.MoveInput;
+            move = match.DirectionToTeamFrame(player.Team, move);
+            Array.Clear(lastAction, 0, lastAction.Length);
+            lastAction[FootActions.MoveX] = move.x;
+            lastAction[FootActions.MoveZ] = move.z;
+            lastAction[FootActions.Shoot] = demoShot ? 1f : 0f;
+            lastAction[FootActions.ShootPower] = demoShot ? demoShotPower * 2f - 1f : 0f;
+            lastAction[FootActions.Tackle] = demoTackle ? 1f : 0f;
+        }
+
+        void ResetDemonstration()
+        {
+            demoMoveSum = Vector3.zero;
+            demoMoveCount = 0;
+            demoShot = false;
+            demoShotPower = 0f;
+            demoTackle = false;
         }
 
         void WriteObservation() =>

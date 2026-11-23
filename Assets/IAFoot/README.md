@@ -207,6 +207,7 @@ entraîner pendant des heures sans faire chauffer la machine :
 | --- | --- |
 | `-opponent snapshot` / `bot` | Rouge = adversaire figé envoyé par Python (`FootSnapshot`), ou bot scripté (`SimpleBotInput`) |
 | `-recordSnapshot true` | l'adversaire figé enregistre aussi ses parties : deux fois plus de données pour un DQN (hors politique) |
+| `-recordBot true` | avec `-opponent bot` : le `FootAgent` du bot reste actif en **démonstrateur** (comportement `FootDemo`, case *Demonstrator*). Il n'agit pas, il enregistre ce que le bot joue (déplacement moyen, tir, tacle) pour l'apprentissage par imitation (Python `--demo-ratio`) |
 | `-distanceToBall`, `-ballTouch`, `-ballTowardGoal`, `-timePerSecond` | récompenses des `FootAgent` (absent = valeur de la scène) |
 | `-port` | port du serveur Python (ex. une évaluation sur 5006 pendant un entraînement sur 5005) |
 
