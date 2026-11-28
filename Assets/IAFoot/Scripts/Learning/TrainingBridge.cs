@@ -266,7 +266,7 @@ namespace IAFoot.Learning
         }
 
         /// <summary>Message de réception de modèle, avec la même limitation que les envois de batch.</summary>
-        void LogModelInstalled(BehaviorChannel channel, Policy policy, int parameterCount)
+        void LogModelInstalled(BehaviorChannel channel, Policy policy, int parameterCount, string source)
         {
             if (!verboseLogs)
                 return;
@@ -278,7 +278,7 @@ namespace IAFoot.Learning
             }
 
             string skipped = silentModels > 0 ? $" (+ {silentModels} autre(s) modèle(s) reçu(s) depuis le dernier message)" : string.Empty;
-            Debug.Log($"[IA Foot] Nouveau modèle reçu de Python → {channel.Agents.Count} agent(s) de '{channel.Name}' mis à jour. " +
+            Debug.Log($"[IA Foot] Nouveau modèle {source} → {channel.Agents.Count} agent(s) de '{channel.Name}' mis à jour. " +
                       $"{policy.Describe()}, {parameterCount} paramètres.{skipped}", this);
 
             lastModelLogTime = Time.unscaledTime;
@@ -489,7 +489,7 @@ namespace IAFoot.Learning
                 foreach (KeyValuePair<BehaviorChannel, Policy> pair in policies)
                 {
                     pair.Key.Policy = pair.Value;
-                    LogModelInstalled(pair.Key, pair.Value, parameterCount);
+                    LogModelInstalled(pair.Key, pair.Value, parameterCount, reply ? "reçu de Python" : "chargé depuis un fichier");
                 }
 
                 ack.Header["ok"] = true;

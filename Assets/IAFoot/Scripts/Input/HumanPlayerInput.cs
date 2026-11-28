@@ -30,6 +30,13 @@ namespace IAFoot
         InputAction tackle;
         InputAction jump;
 
+        /// <summary>Touches utilisées (à choisir avant l'activation du composant, ex. par <see cref="PlayerControl"/>).</summary>
+        public ControlScheme Scheme
+        {
+            get => scheme;
+            set => scheme = value;
+        }
+
         void Awake() => player = GetComponent<PlayerController>();
 
         void OnEnable()
