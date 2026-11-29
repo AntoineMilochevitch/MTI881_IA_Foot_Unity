@@ -7,7 +7,8 @@ namespace IAFoot
     /// Ballon avec une physique plus réaliste que le Rigidbody de base :
     /// traînée aérodynamique quadratique, effet Magnus (balles brossées / liftées / coupées),
     /// résistance au roulement sur l'herbe et rotation cohérente avec le roulement.
-    /// Les rebonds sont gérés par le Physic Material du collider.
+    /// Les rebonds sur le sol sont gérés par le Physic Material du collider ; contre les murs et les poteaux, le rebond
+    /// est calculé ici, quelle que soit la vitesse (le moteur ne fait rebondir qu'au-dessus de Physics.bounceThreshold).
     /// </summary>
     [RequireComponent(typeof(Rigidbody), typeof(SphereCollider))]
     public class SoccerBall : MonoBehaviour
@@ -36,6 +37,11 @@ namespace IAFoot
         [SerializeField, Min(1f)] float maxAngularSpeed = 150f;
         [Tooltip("En dessous de cette vitesse au sol, le ballon est arrêté net.")]
         [SerializeField, Min(0f)] float stopSpeed = 0.02f;
+
+        [Header("Murs")]
+        [Tooltip("Restitution contre les murs, barrières et poteaux, appliquée quelle que soit la vitesse d'impact " +
+                 "(0 = le ballon s'arrête contre le mur, 1 = rebond parfait). 0 : rebond laissé au moteur physique.")]
+        [SerializeField, Range(0f, 1f)] float wallBounciness = 0.7f;
 
         [Header("Anti-blocage")]
         [Tooltip("Relance le ballon vers son point de départ s'il reste quasi immobile contre un mur (coins, derrière les cages...).")]
@@ -72,6 +78,7 @@ namespace IAFoot
         RaycastHit groundHit;
         Vector3 homePosition;
         float stuckTimer;
+        Vector3 incomingVelocity;
         readonly Collider[] wallBuffer = new Collider[8];
 
         void Awake()
@@ -114,6 +121,7 @@ namespace IAFoot
 
             if (unstickFromWalls)
                 UpdateUnstick(dt, radius);
+            incomingVelocity = rb.linearVelocity;   // vitesse avant la résolution des contacts de ce pas
         }
 
         void UpdateUnstick(float dt, float radius)
@@ -190,6 +198,7 @@ namespace IAFoot
         public void Kick(Vector3 velocity, Vector3 spin, PlayerController kicker)
         {
             rb.linearVelocity = Vector3.ClampMagnitude(velocity, maxSpeed);
+            incomingVelocity = rb.linearVelocity;
             rb.angularVelocity = spin;
             RegisterTouch(kicker);
         }
@@ -201,6 +210,7 @@ namespace IAFoot
             rb.angularVelocity = Vector3.zero;
             rb.position = position;
             transform.position = position;
+            incomingVelocity = Vector3.zero;
             homePosition = position;
             stuckTimer = 0f;
             LastTouchedBy = null;
@@ -211,6 +221,35 @@ namespace IAFoot
         {
             if (collision.rigidbody && collision.rigidbody.TryGetComponent(out PlayerController player))
                 RegisterTouch(player);
+            else if (!collision.rigidbody)
+                BounceOffWall(collision);
+        }
+
+        /// <summary>
+        /// Rebond contre une surface statique quasi verticale : la composante de la vitesse d'arrivée vers le mur est
+        /// renvoyée avec le coefficient wallBounciness, même pour un impact lent (sinon le ballon s'y colle).
+        /// </summary>
+        void BounceOffWall(Collision collision)
+        {
+            if (wallBounciness <= 0f)
+                return;
+            // Normale orientée du point de contact vers le centre du ballon (indépendante de la convention de Unity).
+            Vector3 center = rb.position;
+            Vector3 normal = Vector3.zero;
+            for (int i = 0; i < collision.contactCount; i++)
+                normal += (center - collision.GetContact(i).point).normalized;
+            if (normal.sqrMagnitude < 1e-8f)
+                return;
+            normal.Normalize();
+            if (Mathf.Abs(normal.y) > 0.5f)
+                return; // sol, plafond, dessus d'un rebord : moteur physique
+            // Déjà en train de s'éloigner (ex. 2e segment d'un coin arrondi touché au même pas) : rien à faire.
+            float into = Vector3.Dot(incomingVelocity, normal);
+            if (into > -1e-3f)
+                return;
+            Vector3 bounced = incomingVelocity - (1f + wallBounciness) * into * normal;
+            rb.linearVelocity = bounced;
+            incomingVelocity = bounced;
         }
 
         void RegisterTouch(PlayerController player)
