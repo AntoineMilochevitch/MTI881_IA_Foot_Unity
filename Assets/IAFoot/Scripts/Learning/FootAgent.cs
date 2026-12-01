@@ -74,6 +74,7 @@ namespace IAFoot.Learning
         BehaviorChannel channel;
         System.Random random;
 
+        ObservationFormat observationFormat = ObservationFormat.Full;
         float[] observation;
         float[] lastObservation;
         float[] action;
@@ -100,6 +101,23 @@ namespace IAFoot.Learning
 
         void Awake() => player = GetComponent<PlayerController>();
 
+        /// <summary>
+        /// Agent qui joue sans s'entraîner (jeu compilé) : pas d'enregistrement, pas de manche coupée au bout de 60 s.
+        /// À appeler avant la première activation, car l'agent s'inscrit alors auprès du <see cref="TrainingBridge"/>.
+        /// </summary>
+        public void ConfigureForPlay(string behavior, int teammates, int opponents, ObservationFormat format)
+        {
+            if (channel != null)
+                throw new InvalidOperationException("ConfigureForPlay doit être appelé avant l'activation du FootAgent.");
+            behaviorName = behavior;
+            maxTeammates = teammates;
+            maxOpponents = opponents;
+            observationFormat = format;
+            recordExperience = false;
+            demonstrator = false;
+            maxEpisodeSteps = 0;
+        }
+
         void OnEnable()
         {
             // Inscription à la première activation seulement (Awake tourne même sur un composant désactivé).
@@ -115,9 +133,10 @@ namespace IAFoot.Learning
                 return;
             }
 
-            int observationSize = FootObservation.Size(maxTeammates, maxOpponents);
+            int observationSize = FootObservation.Size(maxTeammates, maxOpponents, observationFormat);
             AgentId = bridge.RegisterAgent(this, behaviorName, observationSize,
-                FootObservation.Names(maxTeammates, maxOpponents), FootActions.Spec, decisionPeriod, out channel);
+                FootObservation.Names(maxTeammates, maxOpponents, observationFormat), FootActions.Spec, decisionPeriod,
+                out channel);
             if (channel == null)
             {
                 enabled = false;
@@ -388,6 +407,7 @@ namespace IAFoot.Learning
         }
 
         void WriteObservation() =>
-            FootObservation.Write(observation, player, match, maxTeammates, maxOpponents, positionScale, velocityScale);
+            FootObservation.Write(observation, player, match, maxTeammates, maxOpponents, positionScale, velocityScale,
+                observationFormat);
     }
 }

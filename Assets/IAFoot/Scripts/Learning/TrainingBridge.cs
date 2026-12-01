@@ -296,6 +296,29 @@ namespace IAFoot.Learning
             client.Start();
         }
 
+        /// <summary>
+        /// Charge un modèle exporté (.bytes) pour un seul comportement, quel que soit celui inscrit dans le fichier.
+        /// Les agents doivent déjà être inscrits. Faux si le modèle est illisible ou refusé (détail dans la console).
+        /// </summary>
+        public bool LoadModel(TextAsset model, string behavior)
+        {
+            if (!model || !channels.TryGetValue(behavior, out BehaviorChannel channel))
+                return false;
+            try
+            {
+                Message message = Message.FromBytes(model.bytes);
+                message.Header["behavior"] = behavior;
+                Policy previous = channel.Policy;
+                ApplyModel(message, false);
+                return channel.Policy != previous;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[IA Foot] Modèle '{model.name}' illisible : {e.Message}", this);
+                return false;
+            }
+        }
+
         // ------------------------------------------------------------------ API pour les agents
 
         /// <summary>Inscrit un agent dans son groupe. Retourne son identifiant, ou -1 si ses specs ne collent pas au groupe.</summary>

@@ -87,6 +87,30 @@ Exécuter cette commande dans une copie de test du projet : elle crée une scèn
 | Tacle | Maj gauche | Maj droit / Pavé 1 | B |
 | Saut | E | Pavé 2 / Entrée du pavé | Y |
 
+## Le jeu (menu + match, `.exe` Windows)
+
+Scènes `Scenes/Menu.unity` et `Scenes/Match.unity`, scripts dans `Scripts/Game/`. Le menu règle le mode (1v1, 2v2, 3v3),
+l'IA adverse, l'IA de chaque coéquipier et la durée (1, 2, 3 ou 5 min). Les IA jouent sans Python.
+
+- **Essayer** : ouvrir `Scenes/Menu.unity`, puis Play.
+- **Compiler** : menu *IA Foot > Jeu > 2. Compiler le jeu*, qui crée `Builds/IA_Foot/IA_Foot.exe`.
+- **Après un changement d'arène** : *IA Foot > Jeu > 1. Créer les scènes du jeu*. Cette commande remplace les deux scènes,
+  donc les retouches faites à la main y sont perdues. Le catalogue d'IA, lui, est conservé.
+- **Modèles** : `Game/AICatalog.asset`. Une IA sans modèle pour un mode y est affichée « Indisponible » (MAPPO en 3v3).
+  Pour chaque IA, régler aussi les observations de son entraînement :
+
+  | IA | Modes | Observations | Format | Places (coéquipiers, adversaires) | Décodeur |
+  |---|---|---|---|---|---|
+  | DQN Rainbow | 1v1, 2v2, 3v3 | 78 | `Full` (10 valeurs par autre joueur) | 2, 3 | `discrete` |
+  | PPO | 1v1 | 46 | `Compact` (6 valeurs par autre joueur) | 1, 2 | `direct_logits` (tirage aléatoire) |
+  | MAPPO | 2v2 | 46 | `Compact` | 1, 2 | `direct_logits` (tirage aléatoire) |
+
+Commandes du jeu : ZQSD ou flèches pour bouger, souris pour s'orienter, clic gauche pour tirer (maintenir pour charger),
+clic droit ou Maj pour tacler, Espace pour sauter, Échap pour la pause. À la manette : stick gauche pour bouger, stick
+droit pour s'orienter, RT ou A pour tirer, B pour tacler, Y pour sauter, Start pour la pause.
+
+Polices Anton et Barlow sous licence SIL OFL (`Game/Fonts/`).
+
 ## Architecture
 ```
 Arena (MatchManager)          score, manches, règles, événements ; pas de singleton, donc duplicable

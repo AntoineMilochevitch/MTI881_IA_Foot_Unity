@@ -44,6 +44,8 @@ namespace IAFoot
         [SerializeField, Min(0f)] float markerRadius = 0.13f;
         [Tooltip("Agrandissement du marqueur à charge maximale (jauge de tir).")]
         [SerializeField] float markerChargeGrowth = 0.6f;
+        [Tooltip("Matériau du disque. Vide : matériau par défaut des primitives, à éviter dans un jeu compilé (rose avec URP).")]
+        [SerializeField] Material markerMaterial;
 
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -175,6 +177,8 @@ namespace IAFoot
             marker.localPosition = Vector3.up * 0.003f;
 
             markerRenderer = disc.GetComponent<Renderer>();
+            if (markerMaterial)
+                markerRenderer.sharedMaterial = markerMaterial;
             markerRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             markerRenderer.receiveShadows = false;
             markerBlock = new MaterialPropertyBlock();

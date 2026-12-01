@@ -40,6 +40,15 @@ namespace IAFoot.Learning
         }
     }
 
+    /// <summary>Ce qu'un agent voit de chaque autre joueur. Un modèle n'accepte que le format de son entraînement.</summary>
+    public enum ObservationFormat
+    {
+        /// <summary>10 valeurs : les 6 du format court, puis l'orientation, le tacle et la frappe possible (DQN).</summary>
+        Full,
+        /// <summary>6 valeurs : présence, position, vitesse, étourdi (PPO et MAPPO de la branche main).</summary>
+        Compact,
+    }
+
     /// <summary>
     /// Vecteur d'observations d'un joueur, dans le repère d'équipe et normalisé (positions / positionScale,
     /// vitesses / velocityScale). La taille est fixe : les emplacements de coéquipiers / adversaires absents
@@ -53,11 +62,16 @@ namespace IAFoot.Learning
         // Par autre joueur : présence, position et vitesse relatives, étourdi, orientation (pour anticiper un tir
         // ou un tacle), tacle en cours, ballon à portée de frappe.
         const int OtherSize = 10;
+        const int CompactOtherSize = 6;
 
-        public static int Size(int maxTeammates, int maxOpponents) =>
-            SelfSize + BallSize + GoalSize + (maxTeammates + maxOpponents) * OtherSize;
+        static int SizePerOther(ObservationFormat format) =>
+            format == ObservationFormat.Compact ? CompactOtherSize : OtherSize;
 
-        public static List<string> Names(int maxTeammates, int maxOpponents)
+        public static int Size(int maxTeammates, int maxOpponents, ObservationFormat format = ObservationFormat.Full) =>
+            SelfSize + BallSize + GoalSize + (maxTeammates + maxOpponents) * SizePerOther(format);
+
+        public static List<string> Names(int maxTeammates, int maxOpponents,
+            ObservationFormat format = ObservationFormat.Full)
         {
             var names = new List<string>
             {
@@ -74,13 +88,13 @@ namespace IAFoot.Learning
             };
 
             for (int i = 0; i < maxTeammates; i++)
-                AddOtherNames(names, $"mate{i}");
+                AddOtherNames(names, $"mate{i}", format);
             for (int i = 0; i < maxOpponents; i++)
-                AddOtherNames(names, $"opp{i}");
+                AddOtherNames(names, $"opp{i}", format);
             return names;
         }
 
-        static void AddOtherNames(List<string> names, string prefix)
+        static void AddOtherNames(List<string> names, string prefix, ObservationFormat format)
         {
             names.Add($"{prefix}_present");
             names.Add($"{prefix}_rel_x");
@@ -88,6 +102,8 @@ namespace IAFoot.Learning
             names.Add($"{prefix}_vel_x");
             names.Add($"{prefix}_vel_z");
             names.Add($"{prefix}_stunned");
+            if (format == ObservationFormat.Compact)
+                return;
             names.Add($"{prefix}_forward_x");
             names.Add($"{prefix}_forward_z");
             names.Add($"{prefix}_tackling");
@@ -95,7 +111,8 @@ namespace IAFoot.Learning
         }
 
         public static void Write(float[] obs, PlayerController self, MatchManager match,
-            int maxTeammates, int maxOpponents, float positionScale, float velocityScale)
+            int maxTeammates, int maxOpponents, float positionScale, float velocityScale,
+            ObservationFormat format = ObservationFormat.Full)
         {
             TeamId team = self.Team;
             int k = 0;
@@ -145,14 +162,14 @@ namespace IAFoot.Learning
             obs[k++] = ballToGoal.x;
             obs[k++] = ballToGoal.z;
 
-            k = WriteOthers(obs, k, self, match, true, maxTeammates, position, positionScale, velocityScale);
-            WriteOthers(obs, k, self, match, false, maxOpponents, position, positionScale, velocityScale);
+            k = WriteOthers(obs, k, self, match, true, maxTeammates, position, positionScale, velocityScale, format);
+            WriteOthers(obs, k, self, match, false, maxOpponents, position, positionScale, velocityScale, format);
         }
 
         static int WriteOthers(float[] obs, int k, PlayerController self, MatchManager match, bool teammates,
-            int slots, Vector3 selfPosition, float positionScale, float velocityScale)
+            int slots, Vector3 selfPosition, float positionScale, float velocityScale, ObservationFormat format)
         {
-            int end = k + slots * OtherSize;
+            int end = k + slots * SizePerOther(format);
             int written = 0;
             foreach (PlayerController other in match.AllPlayers)
             {
@@ -170,11 +187,14 @@ namespace IAFoot.Learning
                 obs[k++] = velocity.x;
                 obs[k++] = velocity.z;
                 obs[k++] = other.IsStunned ? 1f : 0f;
+                written++;
+                if (format == ObservationFormat.Compact)
+                    continue;
+
                 obs[k++] = forward.x;
                 obs[k++] = forward.z;
                 obs[k++] = other.IsTackling ? 1f : 0f;
                 obs[k++] = other.CanKickBall() ? 1f : 0f;
-                written++;
             }
 
             while (k < end)

@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c50c285e71e6b034d89e7ac20ff1c204, type: 3}
+  m_Name: AICatalog
+  m_EditorClassIdentifier: Assembly-CSharp::IAFoot.Game.AICatalog
+  entries:
+  - id: dqn
+    displayName: DQN Rainbow
+    show1v1: 1
+    show2v2: 1
+    show3v3: 1
+    model1v1: {fileID: 4900000, guid: 7b1de760a53d4c87984df21d27c67449, type: 3}
+    model2v2: {fileID: 4900000, guid: 03740f89edd71b74ba309ae696e365d6, type: 3}
+    model3v3: {fileID: 4900000, guid: 7bb0683e159e51c46958be076a05d71b, type: 3}
+    observationFormat: 0
+    teammateSlots: 2
+    opponentSlots: 3
+  - id: ppo
+    displayName: PPO
+    show1v1: 1
+    show2v2: 0
+    show3v3: 0
+    model1v1: {fileID: 4900000, guid: 073fc5deccfd4876b21d0fb016f71b28, type: 3}
+    model2v2: {fileID: 0}
+    model3v3: {fileID: 0}
+    observationFormat: 1
+    teammateSlots: 1
+    opponentSlots: 2
+  - id: mappo
+    displayName: MAPPO
+    show1v1: 0
+    show2v2: 1
+    show3v3: 1
+    model1v1: {fileID: 0}
+    model2v2: {fileID: 4900000, guid: 0242aa60193f4a8eab246c18ca383e23, type: 3}
+    model3v3: {fileID: 0}
+    observationFormat: 1
+    teammateSlots: 1
+    opponentSlots: 2

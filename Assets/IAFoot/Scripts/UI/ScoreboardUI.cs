@@ -71,7 +71,7 @@ namespace IAFoot
         void OnMatchEnded(TeamId? winner)
         {
             if (winner.HasValue)
-                ShowMessage($"{match.GetTeamName(winner.Value)} gagne !", match.GetTeamColor(winner.Value), match.matchOverDuration);
+                ShowMessage($"Victoire des {match.GetTeamName(winner.Value)} !", match.GetTeamColor(winner.Value), match.matchOverDuration);
             else
                 ShowMessage("Match nul", Color.white, match.matchOverDuration);
         }

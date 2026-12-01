@@ -102,6 +102,7 @@ namespace IAFoot
 
         Rigidbody rb;
         Vector3 moveInput;
+        Vector3 aimDirection;
         float chargeTimer;
         float shotCooldownTimer;
         float tackleTimer;
@@ -134,6 +135,16 @@ namespace IAFoot
         {
             worldDirection.y = 0f;
             moveInput = Vector3.ClampMagnitude(worldDirection, 1f);
+        }
+
+        /// <summary>
+        /// Oriente le joueur indépendamment de son déplacement (souris, stick droit) : regard, tir et tacle.
+        /// Vecteur nul (par défaut, et toujours pour les IA) : le joueur regarde là où il va.
+        /// </summary>
+        public void SetAimDirection(Vector3 worldDirection)
+        {
+            worldDirection = Flat(worldDirection);
+            aimDirection = worldDirection.sqrMagnitude > 1e-4f ? worldDirection.normalized : Vector3.zero;
         }
 
         /// <summary>Commence à charger un tir (touche enfoncée).</summary>
@@ -215,7 +226,10 @@ namespace IAFoot
                 return false;
 
             CancelCharge();
-            tackleDirection = moveInput.sqrMagnitude > 0.01f ? moveInput.normalized : FlatForward();
+            if (aimDirection != Vector3.zero)
+                tackleDirection = aimDirection;
+            else
+                tackleDirection = moveInput.sqrMagnitude > 0.01f ? moveInput.normalized : FlatForward();
             tackleTimer = tackleDuration;
             tackleCooldownTimer = tackleCooldown;
             tackleHitBall = false;
@@ -360,7 +374,7 @@ namespace IAFoot
             if (IsFrozen || IsStunned)
                 return;
 
-            Vector3 look = IsTackling ? tackleDirection : moveInput;
+            Vector3 look = IsTackling ? tackleDirection : aimDirection != Vector3.zero ? aimDirection : moveInput;
             if (look.sqrMagnitude < 0.0025f)
                 return;
 
