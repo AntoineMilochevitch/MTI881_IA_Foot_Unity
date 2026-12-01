@@ -105,6 +105,9 @@ l'IA adverse, l'IA de chaque coéquipier et la durée (1, 2, 3 ou 5 min). Les IA
   | PPO | 1v1 | 46 | `Compact` (6 valeurs par autre joueur) | 1, 2 | `direct_logits` (tirage aléatoire) |
   | MAPPO | 2v2 | 46 | `Compact` | 1, 2 | `direct_logits` (tirage aléatoire) |
 
+Les modèles DQN (`IA_1v1`, `IA_2v2`, `IA_3v3`) viennent de l'entraînement en ligue : un réseau par mode (51, 61 et 71 M
+de transitions). Méthode et scores : `README_DQN.md` du dépôt Python.
+
 Commandes du jeu : ZQSD ou flèches pour bouger, souris pour s'orienter, clic gauche pour tirer (maintenir pour charger),
 clic droit ou Maj pour tacler, Espace pour sauter, Échap pour la pause. À la manette : stick gauche pour bouger, stick
 droit pour s'orienter, RT ou A pour tirer, B pour tacler, Y pour sauter, Start pour la pause.
