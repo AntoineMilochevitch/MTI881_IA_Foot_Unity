@@ -288,6 +288,15 @@ namespace IAFoot.Learning
         static string FormatSize(int bytes) =>
             bytes < 1024 ? $"{bytes} o" : bytes < 1024 * 1024 ? $"{bytes / 1024f:0.0} Ko" : $"{bytes / (1024f * 1024f):0.00} Mo";
 
+        /// <summary>Connexion sur un port choisi au lancement (programme d'entraînement compilé).</summary>
+        public void Connect(int serverPort)
+        {
+            port = serverPort;
+            Connect();
+        }
+
+        public bool HasBehavior(string behavior) => channels.ContainsKey(behavior);
+
         public void Connect()
         {
             if (client != null)
@@ -300,13 +309,16 @@ namespace IAFoot.Learning
         /// Charge un modèle exporté (.bytes) pour un seul comportement, quel que soit celui inscrit dans le fichier.
         /// Les agents doivent déjà être inscrits. Faux si le modèle est illisible ou refusé (détail dans la console).
         /// </summary>
-        public bool LoadModel(TextAsset model, string behavior)
+        public bool LoadModel(TextAsset model, string behavior) =>
+            model && LoadModel(model.bytes, model.name, behavior);
+
+        public bool LoadModel(byte[] model, string modelName, string behavior)
         {
-            if (!model || !channels.TryGetValue(behavior, out BehaviorChannel channel))
+            if (!channels.TryGetValue(behavior, out BehaviorChannel channel))
                 return false;
             try
             {
-                Message message = Message.FromBytes(model.bytes);
+                Message message = Message.FromBytes(model);
                 message.Header["behavior"] = behavior;
                 Policy previous = channel.Policy;
                 ApplyModel(message, false);
@@ -314,7 +326,7 @@ namespace IAFoot.Learning
             }
             catch (Exception e)
             {
-                Debug.LogError($"[IA Foot] Modèle '{model.name}' illisible : {e.Message}", this);
+                Debug.LogError($"[IA Foot] Modèle '{modelName}' illisible : {e.Message}", this);
                 return false;
             }
         }

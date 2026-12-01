@@ -118,6 +118,16 @@ namespace IAFoot.Learning
             maxEpisodeSteps = 0;
         }
 
+        /// <summary>Agent qui enregistre ses parties pour Python. Comme <see cref="ConfigureForPlay"/>, avant la première activation.</summary>
+        public void ConfigureForTraining(string behavior, int teammates, int opponents, ObservationFormat format,
+            int episodeSteps, RewardSettings rewardSettings)
+        {
+            ConfigureForPlay(behavior, teammates, opponents, format);
+            recordExperience = true;
+            maxEpisodeSteps = episodeSteps;
+            rewards = rewardSettings;
+        }
+
         void OnEnable()
         {
             // Inscription à la première activation seulement (Awake tourne même sur un composant désactivé).
