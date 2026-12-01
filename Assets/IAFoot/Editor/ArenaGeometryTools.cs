@@ -12,20 +12,19 @@ namespace IAFoot.EditorTools
     ///   le seul espace au-delà de la ligne est l'intérieur des cages ;
     /// - coins arrondis (quart de cercle) entre ces barrières et les murs latéraux ;
     /// - matériau physique sans frottement sur tous les murs (le rebond à toute vitesse est géré par SoccerBall).
-    /// Collision sur toute la hauteur des murs ; un rebord bas visible montre la limite du terrain.
+    /// Les colliders sont invisibles et montent jusqu'au plafond ; l'habillage (bordure, vitre, main courante) est
+    /// dessiné à part par <see cref="ArenaBoundaryVisuals"/>.
     /// </summary>
     public static class ArenaGeometryTools
     {
         const string ArenaPrefab = "Assets/IAFoot/Prefabs/Arena.prefab";
         const string SettingsFolder = "Assets/IAFoot/Settings";
         const string WallMaterialPath = SettingsFolder + "/ArenaWall.asset";
-        const string BoardMaterialPath = SettingsFolder + "/ArenaBoard.mat";
         const string RootName = "FieldBoundary";
 
         const float CornerRadius = 0.45f;
         const int CornerSegments = 12;
         const float SegmentThickness = 0.12f;
-        const float BoardHeight = 0.22f;
         const float WallBounciness = 0.7f;
 
         [MenuItem("IA Foot/Arène/Coins arrondis et barrières derrière les buts (prefab)")]
@@ -52,12 +51,11 @@ namespace IAFoot.EditorTools
         public static bool ApplyToPrefab()
         {
             PhysicsMaterial wallMaterial = WallMaterial();
-            Material boardMaterial = BoardMaterial();
             GameObject root = PrefabUtility.LoadPrefabContents(ArenaPrefab);
             try
             {
                 MatchManager match = root.GetComponent<MatchManager>();
-                if (!match || !Build(match, wallMaterial, boardMaterial))
+                if (!match || !Build(match, wallMaterial))
                     return false;
                 PrefabUtility.SaveAsPrefabAsset(root, ArenaPrefab);
                 Debug.Log($"[IA Foot] Bords du terrain enregistrés dans {ArenaPrefab}.");
@@ -69,7 +67,7 @@ namespace IAFoot.EditorTools
             }
         }
 
-        static bool Build(MatchManager match, PhysicsMaterial wallMaterial, Material boardMaterial)
+        static bool Build(MatchManager match, PhysicsMaterial wallMaterial)
         {
             Transform arena = match.transform;
             Transform walls = arena.Find("Walls");
@@ -163,14 +161,14 @@ namespace IAFoot.EditorTools
                     var c = new Vector3((x0 + x1) * 0.5f, midY, (z0 + z1) * 0.5f);
                     var size = new Vector3(x1 - x0, height, z1 - z0);
                     Block(boundary, $"GoalBarrier_{(goal.left ? "Blue" : "Red")}_{side}", c, Quaternion.identity, size,
-                          wallMaterial, boardMaterial, groundY);
+                          wallMaterial);
                 }
 
                 // Coins arrondis : entre la barrière (ligne de but) et chaque mur latéral.
                 foreach (float cornerZ in new[] { minZ, maxZ })
-                    RoundCorner(boundary, new Vector3(goal.lineX, 0f, cornerZ), center, bottom, top,
-                                wallMaterial, boardMaterial, groundY);
+                    RoundCorner(boundary, new Vector3(goal.lineX, 0f, cornerZ), center, bottom, top, wallMaterial);
             }
+            ArenaBoundaryVisuals.Build(boundary, goals, minX, maxX, minZ, maxZ, center, groundY, CornerRadius);
 
             Debug.Log($"[IA Foot] Terrain : x {goals.Find(g => g.left).lineX:F3} → {goals.Find(g => !g.left).lineX:F3} " +
                       $"(lignes de but), z {minZ:F3} → {maxZ:F3}, coins de rayon {CornerRadius}.");
@@ -178,7 +176,7 @@ namespace IAFoot.EditorTools
         }
 
         static void RoundCorner(Transform parent, Vector3 corner, Vector3 fieldCenter, float bottom, float top,
-            PhysicsMaterial wallMaterial, Material boardMaterial, float groundY)
+            PhysicsMaterial wallMaterial)
         {
             float sx = Mathf.Sign(fieldCenter.x - corner.x), sz = Mathf.Sign(fieldCenter.z - corner.z);
             // Centre de l'arc, à CornerRadius des deux bords ; l'arc va de la direction « vers la ligne de but »
@@ -199,14 +197,14 @@ namespace IAFoot.EditorTools
                 position.y = (top + bottom) * 0.5f;
                 Quaternion rotation = Quaternion.LookRotation(outward, Vector3.up);
                 Block(parent, $"Corner_{(sx > 0 ? "W" : "E")}{(sz > 0 ? "S" : "N")}_{i:00}", position, rotation,
-                      new Vector3(length, height, SegmentThickness), wallMaterial, boardMaterial, groundY);
+                      new Vector3(length, height, SegmentThickness), wallMaterial);
             }
             // Le recoin derrière l'arc est fermé par les murs et la barrière : inaccessible.
         }
 
-        /// <summary>Collider plein sur toute la hauteur + rebord bas visible.</summary>
+        /// <summary>Collider plein et invisible, sur toute la hauteur.</summary>
         static void Block(Transform parent, string name, Vector3 position, Quaternion rotation, Vector3 size,
-            PhysicsMaterial wallMaterial, Material boardMaterial, float groundY)
+            PhysicsMaterial wallMaterial)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -214,14 +212,6 @@ namespace IAFoot.EditorTools
             var box = go.AddComponent<BoxCollider>();
             box.size = size;
             box.sharedMaterial = wallMaterial;
-
-            GameObject board = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            board.name = "Board";
-            Object.DestroyImmediate(board.GetComponent<Collider>());
-            board.transform.SetParent(go.transform, false);
-            board.transform.localScale = new Vector3(size.x, BoardHeight, size.z);
-            board.transform.position = new Vector3(position.x, groundY + BoardHeight * 0.5f, position.z);
-            board.GetComponent<MeshRenderer>().sharedMaterial = boardMaterial;
         }
 
         static Bounds WorldBounds(Collider collider)
@@ -262,19 +252,6 @@ namespace IAFoot.EditorTools
             else
                 EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssets();
-            return material;
-        }
-
-        static Material BoardMaterial()
-        {
-            var material = AssetDatabase.LoadAssetAtPath<Material>(BoardMaterialPath);
-            if (material)
-                return material;
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            material = new Material(shader) { name = "ArenaBoard" };
-            material.SetColor("_BaseColor", new Color(0.92f, 0.93f, 0.96f));
-            material.color = new Color(0.92f, 0.93f, 0.96f);
-            AssetDatabase.CreateAsset(material, BoardMaterialPath);
             return material;
         }
     }
