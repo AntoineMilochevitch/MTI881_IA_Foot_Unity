@@ -1,0 +1,12 @@
+IA Foot - jeu Windows (64 bits)
+
+Lancer IA_Foot.exe. Garder tous les fichiers et dossiers de ce dossier ensemble.
+
+Menu : mode (1v1, 2v2, 3v3), IA adverse (DQN Rainbow, PPO en 1v1, MAPPO en 2v2), IA des coéquipiers, durée.
+Clavier + souris : ZQSD ou flèches pour bouger, souris pour s'orienter, clic gauche pour tirer (maintenir pour charger),
+clic droit pour tacler, Espace pour sauter, Échap pour la pause.
+Manette : stick gauche pour bouger, stick droit pour s'orienter, RT ou A pour tirer, B pour tacler, Y pour sauter,
+Start pour la pause.
+
+Modèles DQN : entraînement en ligue du 1er décembre 2026 (branche dqn-vs-ppo-et-snapshots).
+Modèles PPO et MAPPO : Antoine.
