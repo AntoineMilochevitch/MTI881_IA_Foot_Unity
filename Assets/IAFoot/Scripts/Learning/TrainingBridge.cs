@@ -15,6 +15,7 @@ namespace IAFoot.Learning
         public readonly List<string> ObservationNames;
         public readonly ActionSpec Actions;
         public readonly int DecisionPeriod;
+        public List<string> StateNames = new List<string>();
 
         internal readonly List<FootAgent> Agents = new List<FootAgent>();
         internal ExperienceBuffer Buffer;
@@ -300,17 +301,19 @@ namespace IAFoot.Learning
 
         /// <summary>Inscrit un agent dans son groupe. Retourne son identifiant, ou -1 si ses specs ne collent pas au groupe.</summary>
         public int RegisterAgent(FootAgent agent, string behaviorName, int observationSize, List<string> observationNames,
-            ActionSpec actions, int decisionPeriod, out BehaviorChannel channel)
+            ActionSpec actions, int decisionPeriod, out BehaviorChannel channel, List<string> stateNames = null)
         {
             if (!channels.TryGetValue(behaviorName, out channel))
             {
                 channel = new BehaviorChannel(behaviorName, observationSize, observationNames, actions, decisionPeriod)
                 {
-                    Buffer = new ExperienceBuffer(behaviorName, observationSize, actions.Count, includeNextObservations),
+                    Buffer = new ExperienceBuffer(behaviorName, observationSize, actions.Count, includeNextObservations, stateNames?.Count ?? 0),
+                    StateNames = stateNames ?? new List<string>(),
                 };
                 channels[behaviorName] = channel;
             }
-            else if (channel.ObservationSize != observationSize || channel.Actions.Count != actions.Count)
+            else if (channel.ObservationSize != observationSize || channel.Actions.Count != actions.Count
+                || channel.StateNames.Count != (stateNames?.Count ?? 0) || channel.DecisionPeriod != decisionPeriod)
             {
                 Debug.LogError($"[IA Foot] L'agent '{agent.name}' n'a pas les mêmes tailles d'observations / d'actions que les " +
                                $"autres agents du comportement '{behaviorName}'. Donnez-lui un autre nom de comportement.", agent);
@@ -332,17 +335,19 @@ namespace IAFoot.Learning
         public int NextEpisodeId() => nextEpisodeId++;
 
         public void Record(BehaviorChannel channel, int agentId, int episodeId, int step, float[] observation, float[] action,
-            int actionIndex, float logProbability, float reward, float[] nextObservation, bool terminated, bool truncated, int modelVersion)
+            int actionIndex, float logProbability, float reward, float[] nextObservation, bool terminated, bool truncated, int modelVersion,
+            float[] state = null, float[] nextState = null, int arenaId = 0, int teamEpisode = 0, int slot = -1, int endReason = 0)
         {
             channel.Buffer.Add(agentId, episodeId, step, observation, action, actionIndex, logProbability, reward,
-                nextObservation, terminated, truncated, modelVersion);
+                nextObservation, terminated, truncated, modelVersion, state, nextState, arenaId, teamEpisode, slot, endReason);
             if (channel.Buffer.Count >= batchSize)
                 Flush(channel);
         }
 
-        public void ReportEpisode(BehaviorChannel channel, int agentId, int episodeId, float totalReward, int length, string outcome)
+        public void ReportEpisode(BehaviorChannel channel, int agentId, int episodeId, float totalReward, int length, string outcome,
+            int arenaId = 0, int teamEpisode = 0, int slot = -1, int forwardPasses = -1, int rewardedPasses = -1)
         {
-            channel.Buffer.AddEpisode(agentId, episodeId, totalReward, length, outcome);
+            channel.Buffer.AddEpisode(agentId, episodeId, totalReward, length, outcome, arenaId, teamEpisode, slot, forwardPasses, rewardedPasses);
             channel.EpisodesFinished++;
             channel.RecentReturns.Enqueue(totalReward);
             while (channel.RecentReturns.Count > rewardWindow)
@@ -421,6 +426,9 @@ namespace IAFoot.Learning
                     ["name"] = channel.Name,
                     ["obs_size"] = channel.ObservationSize,
                     ["obs_names"] = channel.ObservationNames,
+                    ["state_size"] = channel.StateNames.Count,
+                    ["state_names"] = channel.StateNames,
+                    ["centralized_training"] = channel.StateNames.Count > 0,
                     ["action_size"] = channel.Actions.Count,
                     ["actions"] = actions,
                     ["decision_period"] = channel.DecisionPeriod,

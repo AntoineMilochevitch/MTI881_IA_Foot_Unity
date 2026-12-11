@@ -964,6 +964,7 @@ MonoBehaviour:
   maxEpisodeSteps: 600
   recordExperience: 1
   seed: 0
+  richOtherObservations: 0
   maxTeammates: 1
   maxOpponents: 2
   positionScale: 2.5
@@ -976,6 +977,7 @@ MonoBehaviour:
     distanceToBallPerSecond: 0
     tackleHit: 0
     timePerSecond: -0.005
+  centralizedTraining: 0
 --- !u!1 &797265275
 GameObject:
   m_ObjectHideFlags: 0
@@ -1322,13 +1324,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 963194225}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.17364816, y: 0, z: 0, w: 0.9848078}
-  m_LocalPosition: {x: -0.085, y: 1.08, z: -2.5}
+  m_LocalRotation: {x: 0.408888, y: 0, z: 0, w: 0.9125846}
+  m_LocalPosition: {x: 0, y: 3.4, z: -3.3}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 20, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 48.27, y: 0, z: 0}
 --- !u!114 &963194231
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1654,6 +1656,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::IAFoot.GoalZone
   defendingTeam: 0
   requireBallFullyInside: 1
+  requireEntryThroughMouth: 1
+  mouthDirection: {x: 0, y: 0, z: 0}
   animatedTarget: {fileID: 1531827255}
   celebrationDuration: 0.8
   punchScale: 0.1
@@ -1728,6 +1732,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::IAFoot.GoalZone
   defendingTeam: 1
   requireBallFullyInside: 1
+  requireEntryThroughMouth: 1
+  mouthDirection: {x: 0, y: 0, z: 0}
   animatedTarget: {fileID: 3341027210502808951}
   celebrationDuration: 0.8
   punchScale: 0.1
@@ -1980,6 +1986,17 @@ MonoBehaviour:
     spawnPoints:
     - {fileID: 1417224129}
     - {fileID: 1315476642}
+  randomSpawns:
+    enabled: 1
+    areaCenter: {x: 0, y: 0}
+    areaSize: {x: 2.6, y: 1.4}
+    minimumDistance: 0.4
+    clearance: 0.05
+    seed: 0
+    mode: 0
+    nearGoalDistance: {x: 0.4, y: 0.55}
+    farGoalDistance: {x: 0.55, y: 0.8}
+    angleDegrees: {x: -180, y: 180}
   startOnPlay: 1
   kickoffFreezeDuration: 0
   goalCelebrationDuration: 0
@@ -2178,6 +2195,7 @@ MonoBehaviour:
   maxEpisodeSteps: 600
   recordExperience: 1
   seed: 0
+  richOtherObservations: 0
   maxTeammates: 1
   maxOpponents: 2
   positionScale: 2.5
@@ -2190,6 +2208,7 @@ MonoBehaviour:
     distanceToBallPerSecond: 0
     tackleHit: 0
     timePerSecond: -0.005
+  centralizedTraining: 0
 --- !u!114 &1838420891
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2572,6 +2591,7 @@ MonoBehaviour:
   maxEpisodeSteps: 600
   recordExperience: 1
   seed: 0
+  richOtherObservations: 0
   maxTeammates: 1
   maxOpponents: 2
   positionScale: 2.5
@@ -2584,6 +2604,7 @@ MonoBehaviour:
     distanceToBallPerSecond: 0
     tackleHit: 0
     timePerSecond: -0.005
+  centralizedTraining: 0
 --- !u!114 &1945626445
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2655,7 +2676,12 @@ MonoBehaviour:
   distanceFromGoal: 0.85
   minimumGoalClearance: 0.35
   ballClearance: 0.45
+  goalMargin: 0.2
   arrivalDistance: 0.08
+  clearanceTriggerDistance: 0.9
+  clearancePower: 1
+  clearanceAimAlignment: 0.9
+  turningMoveFactor: 0.15
 --- !u!1 &1982971698
 GameObject:
   m_ObjectHideFlags: 0
@@ -3407,6 +3433,7 @@ MonoBehaviour:
   maxEpisodeSteps: 600
   recordExperience: 1
   seed: 0
+  richOtherObservations: 0
   maxTeammates: 1
   maxOpponents: 2
   positionScale: 2.5
@@ -3419,6 +3446,7 @@ MonoBehaviour:
     distanceToBallPerSecond: 0
     tackleHit: 0
     timePerSecond: -0.005
+  centralizedTraining: 0
 --- !u!1001 &7039718953558989847
 PrefabInstance:
   m_ObjectHideFlags: 0

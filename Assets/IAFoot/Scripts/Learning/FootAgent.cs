@@ -45,6 +45,8 @@ namespace IAFoot.Learning
         [SerializeField] int seed;
 
         [Header("Observations")]
+        [Tooltip("Ajoute orientation, tacle et frappe des autres joueurs. Utiliser avec un checkpoint entraine avec ce schema (78 valeurs pour 2 partenaires et 3 adversaires).")]
+        [SerializeField] bool richOtherObservations;
         [Tooltip("Nombre d'emplacements de coéquipiers dans le vecteur d'observations.")]
         [SerializeField, Min(0)] int maxTeammates = 1;
         [Tooltip("Nombre d'emplacements d'adversaires dans le vecteur d'observations.")]
@@ -56,6 +58,17 @@ namespace IAFoot.Learning
 
         [Header("Récompenses")]
         [SerializeField] RewardSettings rewards = new RewardSettings();
+        [Header("MAPPO (scene dediee uniquement)")]
+        [SerializeField] bool centralizedTraining;
+        MAPPOArena centralArena;
+        float[] centralState, lastCentralState;
+        public bool CentralizedTraining => centralizedTraining;
+        public int DecisionPeriod => decisionPeriod;
+        public int MaxEpisodeSteps => maxEpisodeSteps;
+        public string BehaviorName => behaviorName;
+        public float PositionScale => positionScale;
+        public float VelocityScale => velocityScale;
+        public int PlayerSlot => centralArena ? centralArena.Slot(player) : -1;
 
         public int AgentId { get; private set; } = -1;
         public string OpponentGroup { get; private set; } = string.Empty;
@@ -79,6 +92,27 @@ namespace IAFoot.Learning
         public bool EpisodeActive => episodeActive;
         public float EpisodeReturn => episodeReturn;
         public int ModelVersion => channel != null ? channel.Policy.Version : 0;
+
+        /// <summary>Opt-in pour une scene d'exercice : aucune scene normale n'appelle cette API.
+        /// L'exercice gere sa duree et ses recompenses, sans changer observations/actions.</summary>
+        public void ConfigureExerciseRewards()
+        {
+            maxEpisodeSteps = 0;
+            rewards = new RewardSettings { goalScored = 0f, goalConceded = 0f,
+                ballTowardGoalPerSecond = 0f, ballTouch = 0f, distanceToBallPerSecond = 0f,
+                tackleHit = 0f, timePerSecond = 0f };
+        }
+
+        public void AddExerciseReward(float reward)
+        {
+            if (float.IsNaN(reward) || float.IsInfinity(reward))
+                throw new ArgumentException("Recompense non finie.", nameof(reward));
+            if (episodeActive) pendingReward += reward;
+        }
+
+        /// <summary>Capture next_obs AVANT le reset. L'appelant relance ensuite la manche.
+        /// Reussite = terminal ; limite de temps = troncature avec bootstrap.</summary>
+        public void EndExerciseEpisode(bool terminated, string outcome) => EndEpisode(terminated, outcome);
 
         PlayerController player;
         MatchManager match;
@@ -120,9 +154,18 @@ namespace IAFoot.Learning
                 return;
             }
 
-            int observationSize = FootObservation.Size(maxTeammates, maxOpponents);
+            if (centralizedTraining)
+            {
+                centralArena = GetComponentInParent<MAPPOArena>();
+                if (!centralArena || !centralArena.enabled)
+                    throw new InvalidOperationException("FootAgent MAPPO exige un MAPPOArena actif.");
+                centralState = new float[centralArena.CollectiveStateSize];
+                lastCentralState = new float[centralArena.CollectiveStateSize];
+            }
+            int observationSize = FootObservation.Size(maxTeammates, maxOpponents, richOtherObservations);
             AgentId = bridge.RegisterAgent(this, behaviorName, observationSize,
-                FootObservation.Names(maxTeammates, maxOpponents), FootActions.Spec, decisionPeriod, out channel);
+                FootObservation.Names(maxTeammates, maxOpponents, richOtherObservations), FootActions.Spec, decisionPeriod, out channel,
+                centralizedTraining ? centralArena.CollectiveStateNames : null);
             if (channel == null)
             {
                 enabled = false;
@@ -165,7 +208,7 @@ namespace IAFoot.Learning
         void OnDisable()
         {
             // À la fermeture de la scène, le match peut déjà être détruit : on ne clôt proprement que s'il existe encore.
-            if (episodeActive && match && bridge)
+            if (!centralizedTraining && episodeActive && match && bridge)
                 EndEpisode(false, "disabled");
             episodeActive = false;
         }
@@ -197,6 +240,7 @@ namespace IAFoot.Learning
 
         void OnGoalScored(TeamId scorer)
         {
+            if (centralizedTraining) return; // L'arene clot les deux trajectoires ensemble.
             if (!episodeActive)
                 return;
             bool mine = scorer == player.Team;
@@ -204,19 +248,19 @@ namespace IAFoot.Learning
             EndEpisode(true, mine ? "goal_scored" : "goal_conceded");
         }
 
-        void OnRoundEnding() => EndEpisode(false, "interrupted");
+        void OnRoundEnding() { if (!centralizedTraining) EndEpisode(false, "interrupted"); }
 
-        void OnMatchEnded(TeamId? winner) => EndEpisode(false, "match_over");
+        void OnMatchEnded(TeamId? winner) { if (!centralizedTraining) EndEpisode(false, "match_over"); }
 
         void OnBallTouched(SoccerBall ball, PlayerController toucher)
         {
-            if (episodeActive && toucher == player)
+            if (!centralizedTraining && episodeActive && toucher == player)
                 pendingReward += rewards.ballTouch;
         }
 
         void OnTackleHit(PlayerController tackler, PlayerController victim)
         {
-            if (episodeActive)
+            if (!centralizedTraining && episodeActive)
                 pendingReward += rewards.tackleHit;
         }
 
@@ -224,6 +268,7 @@ namespace IAFoot.Learning
 
         void FixedUpdate()
         {
+            if (centralizedTraining) return;
             if (!episodeActive)
                 return;
 
@@ -248,6 +293,11 @@ namespace IAFoot.Learning
                 }
             }
 
+            ApplyDecision();
+        }
+
+        void ApplyDecision()
+        {
             Policy policy = channel.Policy;
             policy.Act(observation, random, action, out lastLogProbability, out lastActionIndex);
             FootActions.Apply(action, player, match);
@@ -255,7 +305,26 @@ namespace IAFoot.Learning
             Array.Copy(observation, lastObservation, observation.Length);
             Array.Copy(action, lastAction, action.Length);
             lastModelVersion = policy.Version;
+            if (centralizedTraining) Array.Copy(centralState, lastCentralState, centralState.Length);
             hasPrevious = true;
+        }
+
+        // Deux phases : observer/enregistrer TOUS les joueurs, puis appliquer leurs actions.
+        // Une frappe du premier joueur ne modifie donc pas l'observation du second.
+        public void PrepareCentralDecision(float[] state)
+        {
+            if (!centralizedTraining || !episodeActive) throw new InvalidOperationException("Episode MAPPO inactif.");
+            Array.Copy(state, centralState, state.Length);
+            WriteObservation();
+            if (hasPrevious) RecordTransition(false, false);
+        }
+        public void ApplyCentralDecision() => ApplyDecision();
+        public void FinishCentralEpisode(float[] state, float reward, bool terminal, string outcome)
+        {
+            if (!episodeActive) return;
+            Array.Copy(state, centralState, state.Length);
+            pendingReward = reward; // But collectif uniquement : pas de shaping individuel.
+            EndEpisode(terminal, outcome);
         }
 
         void AccumulateShaping(float dt)
@@ -300,7 +369,7 @@ namespace IAFoot.Learning
             if (hasPrevious)
             {
                 WriteObservation();
-                RecordTransition(terminated, !terminated);
+                RecordTransition(terminated, !terminated, outcome == "goal_scored" ? 1 : outcome == "goal_conceded" ? 2 : outcome == "timeout" ? 3 : 4);
             }
             FinishEpisode(outcome);
         }
@@ -308,19 +377,26 @@ namespace IAFoot.Learning
         void FinishEpisode(string outcome)
         {
             if (recordExperience)
-                bridge.ReportEpisode(channel, AgentId, episodeId, episodeReturn, step, outcome);
+                bridge.ReportEpisode(channel, AgentId, episodeId, episodeReturn, step, outcome,
+                    centralArena ? centralArena.GetInstanceID() : 0, centralArena ? centralArena.RoundId : 0,
+                    centralizedTraining ? PlayerSlot : -1,
+                    centralizedTraining ? centralArena.ForwardPasses : -1,
+                    centralizedTraining ? centralArena.RewardedForwardPasses : -1);
             episodeActive = false;
             hasPrevious = false;
             player.SetMoveInput(Vector3.zero);
         }
 
         /// <summary>Clôt la transition ouverte à la décision précédente ; `observation` contient l'observation suivante.</summary>
-        void RecordTransition(bool terminated, bool truncated)
+        void RecordTransition(bool terminated, bool truncated, int endReason = 0)
         {
             if (recordExperience)
             {
                 bridge.Record(channel, AgentId, episodeId, step, lastObservation, lastAction, lastActionIndex,
-                    lastLogProbability, pendingReward, observation, terminated, truncated, lastModelVersion);
+                    lastLogProbability, pendingReward, observation, terminated, truncated, lastModelVersion,
+                    centralizedTraining ? lastCentralState : null, centralizedTraining ? centralState : null,
+                    centralArena ? centralArena.GetInstanceID() : 0, centralArena ? centralArena.RoundId : 0,
+                    centralizedTraining ? PlayerSlot : -1, endReason);
             }
 
             episodeReturn += pendingReward;
@@ -329,6 +405,6 @@ namespace IAFoot.Learning
         }
 
         void WriteObservation() =>
-            FootObservation.Write(observation, player, match, maxTeammates, maxOpponents, positionScale, velocityScale);
+            FootObservation.Write(observation, player, match, maxTeammates, maxOpponents, positionScale, velocityScale, richOtherObservations);
     }
 }

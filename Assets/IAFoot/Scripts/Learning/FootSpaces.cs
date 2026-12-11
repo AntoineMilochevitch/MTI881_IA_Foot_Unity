@@ -52,10 +52,10 @@ namespace IAFoot.Learning
         const int GoalSize = 4;
         const int OtherSize = 6;
 
-        public static int Size(int maxTeammates, int maxOpponents) =>
-            SelfSize + BallSize + GoalSize + (maxTeammates + maxOpponents) * OtherSize;
+        public static int Size(int maxTeammates, int maxOpponents, bool richOthers = false) =>
+            SelfSize + BallSize + GoalSize + (maxTeammates + maxOpponents) * (richOthers ? 10 : OtherSize);
 
-        public static List<string> Names(int maxTeammates, int maxOpponents)
+        public static List<string> Names(int maxTeammates, int maxOpponents, bool richOthers = false)
         {
             var names = new List<string>
             {
@@ -72,13 +72,13 @@ namespace IAFoot.Learning
             };
 
             for (int i = 0; i < maxTeammates; i++)
-                AddOtherNames(names, $"mate{i}");
+                AddOtherNames(names, $"mate{i}", richOthers);
             for (int i = 0; i < maxOpponents; i++)
-                AddOtherNames(names, $"opp{i}");
+                AddOtherNames(names, $"opp{i}", richOthers);
             return names;
         }
 
-        static void AddOtherNames(List<string> names, string prefix)
+        static void AddOtherNames(List<string> names, string prefix, bool richOthers)
         {
             names.Add($"{prefix}_present");
             names.Add($"{prefix}_rel_x");
@@ -86,10 +86,17 @@ namespace IAFoot.Learning
             names.Add($"{prefix}_vel_x");
             names.Add($"{prefix}_vel_z");
             names.Add($"{prefix}_stunned");
+            if (richOthers)
+            {
+                names.Add($"{prefix}_forward_x");
+                names.Add($"{prefix}_forward_z");
+                names.Add($"{prefix}_tackling");
+                names.Add($"{prefix}_can_kick");
+            }
         }
 
         public static void Write(float[] obs, PlayerController self, MatchManager match,
-            int maxTeammates, int maxOpponents, float positionScale, float velocityScale)
+            int maxTeammates, int maxOpponents, float positionScale, float velocityScale, bool richOthers = false)
         {
             TeamId team = self.Team;
             int k = 0;
@@ -139,14 +146,14 @@ namespace IAFoot.Learning
             obs[k++] = ballToGoal.x;
             obs[k++] = ballToGoal.z;
 
-            k = WriteOthers(obs, k, self, match, true, maxTeammates, position, positionScale, velocityScale);
-            WriteOthers(obs, k, self, match, false, maxOpponents, position, positionScale, velocityScale);
+            k = WriteOthers(obs, k, self, match, true, maxTeammates, position, positionScale, velocityScale, richOthers);
+            WriteOthers(obs, k, self, match, false, maxOpponents, position, positionScale, velocityScale, richOthers);
         }
 
         static int WriteOthers(float[] obs, int k, PlayerController self, MatchManager match, bool teammates,
-            int slots, Vector3 selfPosition, float positionScale, float velocityScale)
+            int slots, Vector3 selfPosition, float positionScale, float velocityScale, bool richOthers = false)
         {
-            int end = k + slots * OtherSize;
+            int end = k + slots * (richOthers ? 10 : OtherSize);
             int written = 0;
             foreach (PlayerController other in match.AllPlayers)
             {
@@ -163,6 +170,14 @@ namespace IAFoot.Learning
                 obs[k++] = velocity.x;
                 obs[k++] = velocity.z;
                 obs[k++] = other.IsStunned ? 1f : 0f;
+                if (richOthers)
+                {
+                    Vector3 facing = match.DirectionToTeamFrame(self.Team, other.Forward);
+                    obs[k++] = facing.x;
+                    obs[k++] = facing.z;
+                    obs[k++] = other.IsTackling ? 1f : 0f;
+                    obs[k++] = other.CanKickBall() ? 1f : 0f;
+                }
                 written++;
             }
 

@@ -46,6 +46,13 @@ class Batch:
     model_version: np.ndarray  # [N] int32 : version du modèle qui a choisi l'action (0 = aléatoire)
     episodes: list[dict[str, Any]]  # épisodes terminés depuis le batch précédent
     header: dict[str, Any]
+    # Extension MAPPO facultative : les anciens messages et appelants restent valides.
+    state: np.ndarray | None = None
+    next_state: np.ndarray | None = None
+    arena_id: np.ndarray | None = None
+    team_episode_id: np.ndarray | None = None
+    player_slot: np.ndarray | None = None
+    end_reason: np.ndarray | None = None
 
     def __len__(self) -> int:
         return int(self.rewards.shape[0])
@@ -54,7 +61,8 @@ class Batch:
     def nbytes(self) -> int:
         """Taille en mémoire des tableaux du batch, en octets."""
         arrays = (self.obs, self.actions, self.rewards, self.next_obs, self.terminated, self.truncated, self.log_probs,
-                  self.action_index, self.agent_id, self.episode_id, self.step, self.model_version)
+                  self.action_index, self.agent_id, self.episode_id, self.step, self.model_version,
+                  self.state, self.next_state, self.arena_id, self.team_episode_id, self.player_slot, self.end_reason)
         return sum(int(array.nbytes) for array in arrays if array is not None)
 
     @classmethod
@@ -76,6 +84,12 @@ class Batch:
             model_version=tensors["model_version"],
             episodes=list(header.get("episodes", [])),
             header=header,
+            state=tensors.get("state"),
+            next_state=tensors.get("next_state"),
+            arena_id=tensors.get("arena_id"),
+            team_episode_id=tensors.get("team_episode_id"),
+            player_slot=tensors.get("player_slot"),
+            end_reason=tensors.get("end_reason"),
         )
 
     def trajectories(self) -> dict[tuple[int, int], np.ndarray]:

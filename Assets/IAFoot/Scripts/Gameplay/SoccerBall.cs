@@ -56,6 +56,9 @@ namespace IAFoot
         public PlayerController LastTouchedBy { get; private set; }
         public float LastTouchTime { get; private set; } = float.NegativeInfinity;
 
+        /// <summary>Une scene d'exercice peut interdire l'aide automatique, sans changer les prefabs.</summary>
+        public bool UnstickFromWalls { get => unstickFromWalls; set => unstickFromWalls = value; }
+
         public float Radius
         {
             get
