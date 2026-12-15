@@ -3,14 +3,7 @@ using UnityEngine;
 
 namespace IAFoot
 {
-    /// <summary>
-    /// Duplique l'arène de scène (ou son prefab) N fois au lancement, en grille, pour accélérer l'entraînement.
-    ///
-    /// Chaque copie est un match indépendant (son MatchManager, son ballon, ses joueurs, ses épisodes).
-    /// Tous les FootAgent de la scène s'inscrivent auprès du même TrainingBridge : les transitions des N
-    /// arènes remplissent donc le même batch envoyé à Python, et chaque modèle reçu est installé en une fois
-    /// sur les agents de toutes les arènes (ils lisent la politique partagée de leur comportement).
-    /// </summary>
+    // Arènes en parallèle
     [DefaultExecutionOrder(-100)]
     public class ArenaReplicator : MonoBehaviour
     {
@@ -47,10 +40,9 @@ namespace IAFoot
 
         readonly List<MatchManager> arenas = new List<MatchManager>();
 
-        /// <summary>Toutes les arènes actives, la n°0 en premier.</summary>
         public IReadOnlyList<MatchManager> Arenas => arenas;
 
-        /// <summary>Configuration par code (outils éditeur, tests), avant l'Awake.</summary>
+        // Configuration
         public void Configure(GameObject prefab, MatchManager existingArena, int count)
         {
             arenaPrefab = prefab;
@@ -64,15 +56,12 @@ namespace IAFoot
 
         public static int AutoColumns(int count) => Mathf.Max(1, Mathf.CeilToInt(Mathf.Sqrt(count)));
 
-        /// <summary>Décalage de l'arène `index` dans la grille, dans le repère de l'arène n°0.</summary>
         public static Vector3 GridOffset(int index, int columnCount, Vector2 step) =>
             new Vector3(index % columnCount * step.x, 0f, index / columnCount * step.y);
 
+        // Création des copies
         void Awake()
         {
-            // Awake (-100) précède celui des matchs : la scène est encore une
-            // configuration initiale. Instantiate remappe les références internes
-            // vers les joueurs/buts/ballon de chaque copie, sans état de partie partagé.
             GameObject source = ClonesSceneArena ? sceneArena.gameObject
                 : arenaPrefab ? arenaPrefab : sceneArena ? sceneArena.gameObject : null;
             if (!source)
@@ -99,7 +88,6 @@ namespace IAFoot
             else
                 arenas.Add(CreateArena(source, 0, origin.position, origin.rotation));
 
-            // L'arène n°0 existe : on mesure son emprise réelle pour espacer les suivantes.
             Vector2 step = autoSpacing ? MeasureStep(arenas[0].transform) : spacing;
             for (int i = 1; i < arenaCount; i++)
             {
@@ -121,12 +109,13 @@ namespace IAFoot
             GameObject copy = Instantiate(source, position, rotation, transform);
             copy.name = ArenaName(index);
             var match = copy.GetComponent<MatchManager>();
-            // Graine lue au premier placement (Start du MatchManager) : la modifier ici suffit.
+
             if (offsetSpawnSeeds && index > 0 && match.randomSpawns.seed > 0)
                 match.randomSpawns.seed += index * 7919;
             return match;
         }
 
+        // Copies invisibles
         void ConfigureCopy(GameObject copy)
         {
             if (!renderCopies)
@@ -141,7 +130,7 @@ namespace IAFoot
             }
         }
 
-        /// <summary>Emprise X/Z de l'arène + marge.</summary>
+        // Mesure de l'arène
         Vector2 MeasureStep(Transform arena)
         {
             Bounds bounds = MeasureLocalBounds(arena);
@@ -151,14 +140,12 @@ namespace IAFoot
             return size + Vector2.one * margin;
         }
 
-        /// <summary>Boîte englobante des colliders et rendus actifs, dans le repère local de la racine.</summary>
         public static Bounds MeasureLocalBounds(Transform root)
         {
             bool any = false;
             var bounds = new Bounds();
             void Add(Bounds world)
             {
-                // Les 8 coins de la boîte monde, ramenés dans le repère de l'arène.
                 Vector3 c = world.center, e = world.extents;
                 for (int i = 0; i < 8; i++)
                 {

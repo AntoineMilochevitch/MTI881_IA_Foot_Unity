@@ -2,12 +2,7 @@ using System.Collections.Generic;
 
 namespace IAFoot.Learning
 {
-    /// <summary>
-    /// Accumule les transitions (observation, action, récompense, observation suivante, fin d'épisode...)
-    /// de tous les agents d'un même comportement, puis les emballe dans un message "batch".
-    /// Les transitions sont rangées dans l'ordre chronologique, tous agents mélangés : côté Python,
-    /// on reconstitue les trajectoires en regroupant par (agent_id, episode_id) puis en triant par step.
-    /// </summary>
+    // Tampon de transitions
     public sealed class ExperienceBuffer
     {
         readonly string behavior;
@@ -37,11 +32,9 @@ namespace IAFoot.Learning
             this.storeNextObservations = storeNextObservations;
         }
 
-        /// <summary>Nombre de transitions en attente.</summary>
         public int Count => rewards.Count;
 
-        /// <param name="isTerminated">L'épisode s'est réellement terminé (but) : pas de valeur future.</param>
-        /// <param name="isTruncated">L'épisode a été coupé (temps limite, remise en jeu) : la valeur future existe encore.</param>
+        // Ajout d'une transition
         public void Add(int agentId, int episodeId, int step, float[] observation, float[] action, int actionIndex,
             float logProbability, float reward, float[] nextObservation, bool isTerminated, bool isTruncated, int modelVersion)
         {
@@ -60,7 +53,7 @@ namespace IAFoot.Learning
             modelVersions.Add(modelVersion);
         }
 
-        /// <summary>Résumé d'un épisode terminé, joint au prochain batch.</summary>
+        // Fin d'épisode
         public void AddEpisode(int agentId, int episodeId, float totalReward, int length, string outcome)
         {
             episodes.Add(new Dictionary<string, object>
@@ -73,6 +66,7 @@ namespace IAFoot.Learning
             });
         }
 
+        // Envoi du batch
         public Message BuildBatchAndClear(int batchId)
         {
             int count = Count;

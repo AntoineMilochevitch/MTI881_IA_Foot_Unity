@@ -14,17 +14,7 @@ using Debug = UnityEngine.Debug;
 
 namespace IAFoot.EditorTools
 {
-    /// <summary>
-    /// Entraînement sans surveillance : Play sur la Demo Scene en batchmode,
-    /// cadence plafonnée pour ménager le PC, et un clip vidéo à vitesse réelle à intervalles réguliers.
-    ///
-    /// Unity.exe -batchmode -projectPath . -executeMethod IAFoot.EditorTools.TrainingVideoRunner.Run
-    ///     -arenas 16 -fps 30 -clipEvery 1200 -clipSeconds 60 -videoDir Recordings/rainbow_1v1
-    ///     [-opponent snapshot|bot] [-recordSnapshot true] [-recordBot true] [-port 5005]
-    ///     [-distanceToBall 0.02] [-ballTouch 0] [-ballTowardGoal 0.1] [-timePerSecond -0.005]
-    /// Plusieurs instances (copies du projet) peuvent alimenter le même serveur Python pour aller plus vite.
-    /// Arrêt propre : créer le fichier &lt;videoDir&gt;/STOP (Unity quitte Play, Python sauvegarde son checkpoint).
-    /// </summary>
+    // Entraînement filmé
     [InitializeOnLoad]
     public static class TrainingVideoRunner
     {
@@ -45,6 +35,7 @@ namespace IAFoot.EditorTools
                 EditorApplication.update += Tick;
         }
 
+        // Arguments
         static string Arg(string name, string fallback)
         {
             string[] args = Environment.GetCommandLineArgs();
@@ -54,6 +45,7 @@ namespace IAFoot.EditorTools
 
         static int Int(string name) => SessionState.GetInt(Key + "." + name, 0);
 
+        // Lancement
         public static void Run()
         {
             SessionState.SetInt(Key + ".arenas", int.Parse(Arg("arenas", "8")));
@@ -73,10 +65,9 @@ namespace IAFoot.EditorTools
             {
                 var settings = new SerializedObject(replicator);
                 settings.FindProperty("arenaCount").intValue = Int("arenas");
-                settings.ApplyModifiedPropertiesWithoutUndo();   // la scène n'est pas sauvegardée
+                settings.ApplyModifiedPropertiesWithoutUndo();
             }
 
-            // Port du serveur Python (ex. une évaluation sur 5006 pendant qu'un entraînement occupe 5005).
             string port = Arg("port", "");
             TrainingBridge bridge = UnityEngine.Object.FindFirstObjectByType<TrainingBridge>(FindObjectsInactive.Include);
             if (port != "" && bridge)
@@ -86,13 +77,9 @@ namespace IAFoot.EditorTools
                 bridgeSettings.ApplyModifiedPropertiesWithoutUndo();
             }
 
-            // 2v2 / 3v3 : duplique le premier joueur de chaque équipe (avec son FootAgent, son bot...) avant Play.
-            // Les copies d'arènes clonent l'arène de la scène et en héritent ; les apparitions aléatoires les placent.
             int teamSize = int.Parse(Arg("teamSize", "1"));
             int addedPlayers = teamSize > 1 ? ExpandTeams(teamSize) : 0;
 
-            // Réglages de l'arène de la scène, avant Play : les copies (Clone Scene Arena) en héritent.
-            // Récompenses : -distanceToBall, -ballTouch, -ballTowardGoal, -timePerSecond (absent = réglage de la scène).
             var rewardArgs = new (string arg, string property)[]
             {
                 ("distanceToBall", "rewards.distanceToBallPerSecond"), ("ballTouch", "rewards.ballTouch"),
@@ -100,8 +87,7 @@ namespace IAFoot.EditorTools
             };
             string opponent = Arg("opponent", "snapshot");
             bool recordSnapshot = Arg("recordSnapshot", "false") == "true";
-            // Avec -opponent bot : le FootAgent du bot reste actif en démonstrateur (comportement FootDemo) et
-            // enregistre les parties du bot pour l'apprentissage par imitation (Python --demo-ratio).
+
             bool recordBot = Arg("recordBot", "false") == "true";
             int bots = 0, recorders = 0;
             foreach (FootAgent agent in UnityEngine.Object.FindObjectsByType<FootAgent>(FindObjectsInactive.Include, FindObjectsSortMode.None))
@@ -109,7 +95,6 @@ namespace IAFoot.EditorTools
                 var settings = new SerializedObject(agent);
                 if (teamSize > 1)
                 {
-                    // Tous les autres joueurs doivent tenir dans le vecteur d'observations.
                     SerializedProperty mates = settings.FindProperty("maxTeammates");
                     SerializedProperty opps = settings.FindProperty("maxOpponents");
                     mates.intValue = Mathf.Max(mates.intValue, teamSize - 1);
@@ -122,7 +107,7 @@ namespace IAFoot.EditorTools
                         settings.FindProperty(property).floatValue = float.Parse(value, CultureInfo.InvariantCulture);
                 }
                 bool snapshot = settings.FindProperty("behaviorName").stringValue != "Foot";
-                // Les parties de l'adversaire figé servent aussi de données (apprentissage hors politique).
+
                 if (snapshot && recordSnapshot && opponent != "bot")
                 {
                     settings.FindProperty("recordExperience").boolValue = true;
@@ -137,7 +122,7 @@ namespace IAFoot.EditorTools
                     recorders++;
                 }
                 settings.ApplyModifiedPropertiesWithoutUndo();
-                // Évaluation ou entraînement contre le bot : l'adversaire figé cède la place au bot scripté.
+
                 if (opponent == "bot" && snapshot)
                 {
                     agent.enabled = demonstrate;
@@ -165,7 +150,7 @@ namespace IAFoot.EditorTools
                       $"toutes les {Int("clipEvery")} s dans {videoDir}");
         }
 
-        /// <summary>Complète chaque équipe de chaque arène de la scène à `size` joueurs (copies du premier joueur).</summary>
+        // 2v2 et 3v3
         static int ExpandTeams(int size)
         {
             int added = 0;
@@ -191,9 +176,9 @@ namespace IAFoot.EditorTools
             return added;
         }
 
+        // Boucle et arrêt
         static void Tick()
         {
-            // Plafond de cadence : en batchmode Unity tourne sinon aussi vite que possible (CPU à fond).
             double now = Clock.Elapsed.TotalSeconds;
             double frame = 1.0 / Math.Max(1, Int("fps"));
             double wait = frame - (now - lastTick);
@@ -209,7 +194,7 @@ namespace IAFoot.EditorTools
             if (!started)
             {
                 started = true;
-                nextClip = now + 30;   // premier clip peu après le démarrage : comportement de départ
+                nextClip = now + 30;
                 SetCamera(false);
             }
 
@@ -237,8 +222,6 @@ namespace IAFoot.EditorTools
 
         static void SetCamera(bool enabled)
         {
-            // Hors clips, rien à filmer : la caméra est coupée pour laisser le GPU au repos.
-            // Camera.main ne renvoie que les caméras actives : on garde la référence pour la rallumer.
             if (!mainCamera)
                 mainCamera = Camera.main;
             if (!mainCamera)
@@ -246,7 +229,7 @@ namespace IAFoot.EditorTools
             mainCamera.enabled = enabled;
             if (!enabled)
                 return;
-            // Vue fixe de tout le terrain de l'arène n°0 (la caméra du pack suit un joueur et coupe le terrain).
+
             foreach (MonoBehaviour behaviour in mainCamera.GetComponents<MonoBehaviour>())
                 behaviour.enabled = false;
             MatchManager arena = null;
@@ -261,11 +244,12 @@ namespace IAFoot.EditorTools
             mainCamera.fieldOfView = 55f;
         }
 
+        // Clips vidéo
         static void StartClip(string videoDir)
         {
             SetCamera(true);
             savedTimeScale = Time.timeScale;
-            Time.timeScale = 1f;   // clip à vitesse réelle
+            Time.timeScale = 1f;
             string name = $"clip_{DateTime.Now:yyyyMMdd_HHmmss}";
             var movie = ScriptableObject.CreateInstance<MovieRecorderSettings>();
             movie.name = name;

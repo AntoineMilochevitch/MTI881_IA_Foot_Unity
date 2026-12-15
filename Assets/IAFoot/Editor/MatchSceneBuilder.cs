@@ -8,10 +8,7 @@ using UnityEngine.UI;
 
 namespace IAFoot.EditorTools
 {
-    /// <summary>
-    /// Monte une arène jouable à partir des prefabs du pack Football Essentials 3D :
-    /// MatchManager, buts (trigger + collider), ballon, 1 joueur humain vs 1 bot, points d'apparition, UI et règles.
-    /// </summary>
+    // Construction de la scène
     public static class MatchSceneBuilder
     {
         const string PackPrefabs = "Assets/Lightning Poly/Football Essentials 3D/Prefabs/";
@@ -22,6 +19,7 @@ namespace IAFoot.EditorTools
         const string SettingsFolder = "Assets/IAFoot/Settings";
         const string ScenesFolder = "Assets/IAFoot/Scenes";
 
+        // Menus
         [MenuItem("IA Foot/Configurer le match dans la scène ouverte")]
         static void SetupOpenScene()
         {
@@ -69,10 +67,7 @@ namespace IAFoot.EditorTools
                 EditorSceneManager.MarkSceneDirty(walls.scene);
         }
 
-        /// <summary>
-        /// Ajoute 4 murs invisibles à 45° dans les coins du terrain, déduits des murs verticaux existants,
-        /// pour que le ballon ne puisse plus s'y coincer.
-        /// </summary>
+        // Coins en biseau
         static bool CreateCornerDeflectors(GameObject walls, Vector3 fieldCenter, Transform parent, float cornerSize = 0.4f)
         {
             float minX = float.NegativeInfinity, maxX = float.PositiveInfinity;
@@ -86,16 +81,16 @@ namespace IAFoot.EditorTools
 
                 Bounds b = wall.bounds;
                 if (b.size.y < Mathf.Min(b.size.x, b.size.z) * 1.5f)
-                    continue; // plafond ou sol
+                    continue;
 
                 bottom = Mathf.Min(bottom, b.min.y);
                 top = Mathf.Max(top, b.max.y);
-                if (b.size.x >= b.size.z) // mur le long de X : bord nord / sud
+                if (b.size.x >= b.size.z)
                 {
                     if (b.center.z > fieldCenter.z) maxZ = Mathf.Min(maxZ, b.min.z);
                     else minZ = Mathf.Max(minZ, b.max.z);
                 }
-                else // mur le long de Z : bord est / ouest
+                else
                 {
                     if (b.center.x > fieldCenter.x) maxX = Mathf.Min(maxX, b.min.x);
                     else minX = Mathf.Max(minX, b.max.x);
@@ -120,7 +115,6 @@ namespace IAFoot.EditorTools
             {
                 foreach (float z in new[] { minZ, maxZ })
                 {
-                    // Pan coupé : face intérieure à cornerSize/√2 du coin, le long de la diagonale.
                     Vector3 inward = new Vector3(x < fieldCenter.x ? 1f : -1f, 0f, z < fieldCenter.z ? 1f : -1f).normalized;
                     Vector3 corner = new Vector3(x, y, z);
                     Vector3 position = corner + inward * (cornerSize / Mathf.Sqrt(2f) - cornerSize * 0.5f);
@@ -135,6 +129,7 @@ namespace IAFoot.EditorTools
             return true;
         }
 
+        // Arène et joueurs
         static void BuildArena(bool createWalls)
         {
             Undo.SetCurrentGroupName("IA Foot : configurer le match");
@@ -144,7 +139,6 @@ namespace IAFoot.EditorTools
             Undo.RegisterCreatedObjectUndo(arena, "Create Arena");
             var match = arena.AddComponent<MatchManager>();
 
-            // --- Terrain
             GameObject ground = FindInstances(GroundPrefab).FirstOrDefault()
                                 ?? InstantiatePrefab(GroundPrefab, new Vector3(0f, -0.1358f, 0f), Quaternion.Euler(0f, 90f, 0f));
             Parent(ground, arena);
@@ -157,7 +151,6 @@ namespace IAFoot.EditorTools
             else if (createWalls)
                 CreateWalls(arena, groundBounds);
 
-            // --- Buts : celui du côté -X est défendu par les Bleus
             List<GameObject> goalObjects = FindInstances(GoalPrefab).ToList();
             if (goalObjects.Count == 0)
             {
@@ -187,7 +180,6 @@ namespace IAFoot.EditorTools
             Vector3 center = (blueGoal + redGoal) * 0.5f;
             float halfLength = Mathf.Abs(redGoal.x - blueGoal.x) * 0.5f;
 
-            // --- Ballon
             GameObject ballObject = FindInstances(BallPrefab).FirstOrDefault()
                                     ?? InstantiatePrefab(BallPrefab, Vector3.zero, Quaternion.identity);
             Parent(ballObject, arena);
@@ -201,7 +193,6 @@ namespace IAFoot.EditorTools
             if (fieldWalls)
                 CreateCornerDeflectors(fieldWalls, ballSpawn.position, arena.transform);
 
-            // --- Points d'apparition (index 0 = attaquant pour le 1v1, index 1 = défenseur pour le 2v2)
             Transform spawnRoot = CreateChild(arena.transform, "SpawnPoints", Vector3.zero, Quaternion.identity);
             var teams = new List<TeamSetup>();
             foreach (TeamId id in new[] { TeamId.Blue, TeamId.Red })
@@ -221,7 +212,6 @@ namespace IAFoot.EditorTools
                 teams.Add(setup);
             }
 
-            // --- Joueurs : les personnages existants sont répartis alternativement entre les équipes
             List<GameObject> characters = FindInstances(CharacterPrefab).OrderBy(c => c.transform.position.x).ToList();
             while (characters.Count < 2)
                 characters.Add(InstantiatePrefab(CharacterPrefab, Vector3.zero, Quaternion.identity));
@@ -259,7 +249,6 @@ namespace IAFoot.EditorTools
 
             FixVendorCamera(human ? human.transform : null);
 
-            // --- MatchManager
             match.ball = ball;
             match.ballSpawn = ballSpawn;
             match.goals = goals;
@@ -277,8 +266,6 @@ namespace IAFoot.EditorTools
                       "Vérifiez la taille des zones de but (gizmos colorés) puis lancez Play.", arena);
         }
 
-        // ------------------------------------------------------------------ Buts
-
         static GoalZone ConfigureGoal(GameObject goal, TeamId defendingTeam)
         {
             Undo.RecordObject(goal, "Rename goal");
@@ -287,7 +274,6 @@ namespace IAFoot.EditorTools
             MeshFilter meshFilter = goal.GetComponentInChildren<MeshFilter>();
             Mesh mesh = meshFilter ? meshFilter.sharedMesh : null;
 
-            // Collider des poteaux / du filet : le ballon rebondit dessus et reste dans la cage.
             if (!goal.GetComponent<Collider>() && mesh)
             {
                 var meshCollider = Undo.AddComponent<MeshCollider>(meshFilter.gameObject);
@@ -302,7 +288,6 @@ namespace IAFoot.EditorTools
             box.isTrigger = true;
             if (mesh)
             {
-                // Volume intérieur de la cage (légèrement réduit pour ne pas dépasser des poteaux).
                 box.center = mesh.bounds.center;
                 box.size = mesh.bounds.size * 0.9f;
             }
@@ -311,8 +296,6 @@ namespace IAFoot.EditorTools
             zone.Configure(defendingTeam, goal.transform);
             return zone;
         }
-
-        // ------------------------------------------------------------------ Règles
 
         static List<MatchRule> CreateDefaultRules(Transform arena, Bounds groundBounds)
         {
@@ -342,8 +325,7 @@ namespace IAFoot.EditorTools
             return asset;
         }
 
-        // ------------------------------------------------------------------ UI
-
+        // Interface du match
         static void CreateUI(GameObject arena, MatchManager match)
         {
             var canvasObject = new GameObject("MatchUI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -391,8 +373,7 @@ namespace IAFoot.EditorTools
             return text;
         }
 
-        // ------------------------------------------------------------------ Divers
-
+        // Murs et caméra
         static void CreateWalls(GameObject arena, Bounds field)
         {
             Transform root = CreateChild(arena.transform, "Walls", Vector3.zero, Quaternion.identity);
@@ -417,7 +398,6 @@ namespace IAFoot.EditorTools
 
         static void RemoveVendorPlayer(GameObject character)
         {
-            // Le script de démo du pack lit l'ancien Input Manager (désactivé dans ce projet) : on le retire.
             var vendor = character.GetComponent<LightningPoly.FootballEssentials3D.Player>();
             if (vendor)
                 Undo.DestroyObjectImmediate(vendor);
