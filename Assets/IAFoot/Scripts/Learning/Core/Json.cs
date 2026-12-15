@@ -6,12 +6,7 @@ using System.Text;
 
 namespace IAFoot.Learning
 {
-    /// <summary>
-    /// Mini lecteur / écrivain JSON sans dépendance. Les descriptions de modèles envoyées par Python ont une
-    /// structure libre (elle dépend du type de modèle), ce que JsonUtility ne sait pas représenter.
-    /// Un objet JSON devient un Dictionary&lt;string, object&gt;, un tableau une List&lt;object&gt;,
-    /// un nombre un double, et les autres valeurs string / bool / null.
-    /// </summary>
+    // JSON minimal
     public static class Json
     {
         public static object Parse(string text)
@@ -24,6 +19,7 @@ namespace IAFoot.Learning
             return value;
         }
 
+        // Écriture
         public static string Serialize(object value)
         {
             var sb = new StringBuilder();
@@ -112,6 +108,7 @@ namespace IAFoot.Learning
             sb.Append('"');
         }
 
+        // Lecture
         sealed class Parser
         {
             readonly string text;
@@ -151,7 +148,7 @@ namespace IAFoot.Learning
             Dictionary<string, object> ReadObject()
             {
                 var result = new Dictionary<string, object>();
-                pos++; // {
+                pos++;
                 SkipWhitespace();
                 if (Peek() == '}')
                 {
@@ -183,7 +180,7 @@ namespace IAFoot.Learning
             List<object> ReadArray()
             {
                 var result = new List<object>();
-                pos++; // [
+                pos++;
                 SkipWhitespace();
                 if (Peek() == ']')
                 {
@@ -207,7 +204,7 @@ namespace IAFoot.Learning
             string ReadString()
             {
                 var sb = new StringBuilder();
-                pos++; // "
+                pos++;
                 while (true)
                 {
                     if (AtEnd)
@@ -237,7 +234,7 @@ namespace IAFoot.Learning
                             sb.Append((char)int.Parse(text.Substring(pos, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
                             pos += 4;
                             break;
-                        default: sb.Append(escaped); break; // \" \\ \/
+                        default: sb.Append(escaped); break;
                     }
                 }
             }
@@ -263,7 +260,7 @@ namespace IAFoot.Learning
         }
     }
 
-    /// <summary>Accès typés aux valeurs produites par <see cref="Json.Parse"/>.</summary>
+    // Accès aux champs
     public static class JsonExt
     {
         public static Dictionary<string, object> AsObject(this object value, string what) =>

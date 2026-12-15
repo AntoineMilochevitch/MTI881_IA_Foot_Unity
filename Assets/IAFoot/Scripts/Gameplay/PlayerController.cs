@@ -4,13 +4,7 @@ using UnityEngine;
 
 namespace IAFoot
 {
-    /// <summary>
-    /// "Moteur" d'un joueur : déplacement, rotation, tir chargé et tacle.
-    /// Il ne lit aucune entrée lui-même : un "cerveau" l'alimente via l'API de commande
-    /// (<see cref="SetMoveInput"/>, <see cref="StartCharge"/>/<see cref="ReleaseCharge"/>, <see cref="Shoot"/>, <see cref="Tackle"/>).
-    /// Ce cerveau peut être <see cref="HumanPlayerInput"/>, <see cref="SimpleBotInput"/> ou un Agent ML-Agents.
-    /// Les valeurs par défaut sont calibrées pour l'échelle du pack Football Essentials 3D (joueur ≈ 0.3 unité).
-    /// </summary>
+    // Contrôle du joueur
     [RequireComponent(typeof(Rigidbody))]
     public class PlayerController : MonoBehaviour
     {
@@ -71,11 +65,10 @@ namespace IAFoot
         [SerializeField, Min(0f)] float knockbackSpeed = 1.5f;
         [SerializeField] bool friendlyTackles;
 
-        /// <summary>(joueur, intensité, ballon touché ?)</summary>
         public event Action<PlayerController, float, bool> Kicked;
         public event Action<PlayerController> Jumped;
         public event Action<PlayerController> TackleStarted;
-        /// <summary>(tacleur, victime)</summary>
+
         public event Action<PlayerController, PlayerController> TackleHit;
         public event Action<PlayerController> Stunned;
 
@@ -92,7 +85,7 @@ namespace IAFoot
         public bool IsFrozen { get; private set; }
         public bool IsGrounded { get; private set; }
         public bool IsCharging { get; private set; }
-        /// <summary>Intensité du tir en cours de charge, entre 0 et 1.</summary>
+
         public float ChargeAmount => IsCharging ? Mathf.Clamp01(chargeTimer / maxChargeTime) : 0f;
         public bool IsTackling => tackleTimer > 0f;
         public bool IsStunned => stunTimer > 0f;
@@ -116,7 +109,7 @@ namespace IAFoot
         void Awake()
         {
             rb = GetComponent<Rigidbody>();
-            rb.freezeRotation = true; // la rotation est pilotée par le script
+            rb.freezeRotation = true;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         }
@@ -127,16 +120,13 @@ namespace IAFoot
             team = teamId;
         }
 
-        // ------------------------------------------------------------------ API de commande
-
-        /// <summary>Direction de déplacement souhaitée en espace monde (magnitude 0..1, Y ignoré).</summary>
+        // Commandes
         public void SetMoveInput(Vector3 worldDirection)
         {
             worldDirection.y = 0f;
             moveInput = Vector3.ClampMagnitude(worldDirection, 1f);
         }
 
-        /// <summary>Commence à charger un tir (touche enfoncée).</summary>
         public void StartCharge()
         {
             if (!CanAct || IsCharging)
@@ -145,7 +135,6 @@ namespace IAFoot
             chargeTimer = 0f;
         }
 
-        /// <summary>Relâche la charge : tire avec l'intensité accumulée.</summary>
         public void ReleaseCharge()
         {
             if (!IsCharging)
@@ -161,11 +150,7 @@ namespace IAFoot
             chargeTimer = 0f;
         }
 
-        /// <summary>
-        /// Tire immédiatement dans la direction du regard.
-        /// power : intensité 0..1. curve : effet latéral -1..1 (positif = courbe vers la droite du tireur).
-        /// Retourne vrai si le ballon a été frappé (sinon c'est un tir dans le vide, l'animation est jouée quand même).
-        /// </summary>
+        // Tir, saut, tacle
         public bool Shoot(float power, float curve = 0f)
         {
             if (!CanAct || shotCooldownTimer > 0f)
@@ -184,7 +169,7 @@ namespace IAFoot
                 Vector3 direction = (forward + Vector3.up * lift).normalized;
                 Vector3 velocity = direction * Mathf.Lerp(minShotSpeed, maxShotSpeed, power)
                                    + Flat(rb.linearVelocity) * carryVelocity;
-                // Rétro-effet autour de (avant × haut) + effet latéral autour de la verticale.
+
                 Vector3 spin = Vector3.Cross(forward, Vector3.up) * (maxBackspin * power)
                                + Vector3.up * (maxCurveSpin * curve);
                 ball.Kick(velocity, spin, this);
@@ -194,7 +179,6 @@ namespace IAFoot
             return ball != null;
         }
 
-        /// <summary>Saute si le joueur est au sol.</summary>
         public bool Jump()
         {
             if (!CanAct || !IsGrounded || jumpCooldownTimer > 0f)
@@ -208,7 +192,6 @@ namespace IAFoot
             return true;
         }
 
-        /// <summary>Glissade vers l'avant (ou vers la direction d'entrée) : étourdit l'adversaire touché et pousse le ballon.</summary>
         public bool Tackle()
         {
             if (!CanAct || tackleCooldownTimer > 0f)
@@ -224,12 +207,8 @@ namespace IAFoot
             return true;
         }
 
-        /// <summary>Vrai si le ballon est actuellement dans la zone de frappe.</summary>
         public bool CanKickBall() => FindBallInKickRange() != null;
 
-        // ------------------------------------------------------------------ API du MatchManager
-
-        /// <summary>Téléporte le joueur et remet tout son état à zéro (coup d'envoi).</summary>
         public void ResetState(Vector3 position, Quaternion rotation)
         {
             moveInput = Vector3.zero;
@@ -253,7 +232,6 @@ namespace IAFoot
             rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
         }
 
-        /// <summary>Appelé par le tacleur quand ce joueur est touché.</summary>
         public void ReceiveTackle(PlayerController tackler, Vector3 direction, float duration)
         {
             if (IsFrozen)
@@ -267,8 +245,7 @@ namespace IAFoot
             Stunned?.Invoke(this);
         }
 
-        // ------------------------------------------------------------------ Simulation
-
+        // Physique par pas
         void FixedUpdate()
         {
             float dt = Time.fixedDeltaTime;
@@ -296,7 +273,6 @@ namespace IAFoot
 
         void UpdateGrounded()
         {
-            // Petite sphère lancée sous les pieds (la capsule du joueur, chevauchée au départ, est ignorée).
             const float probeRadius = 0.06f;
             const float probeLift = 0.02f;
             IsGrounded = Physics.SphereCast(rb.position + Vector3.up * (probeRadius + probeLift), probeRadius,
@@ -316,9 +292,9 @@ namespace IAFoot
             rb.linearVelocity = new Vector3(horizontal.x, velocity.y, horizontal.z);
         }
 
+        // Tacles
         void UpdateTackle()
         {
-            // Vitesse maximale au début de la glissade, qui retombe linéairement.
             float remaining = tackleTimer / tackleDuration;
             Vector3 velocity = tackleDirection * (tackleSpeed * remaining);
             rb.linearVelocity = new Vector3(velocity.x, rb.linearVelocity.y, velocity.z);
@@ -355,6 +331,7 @@ namespace IAFoot
             }
         }
 
+        // Rotation
         void UpdateRotation(float dt)
         {
             if (IsFrozen || IsStunned)

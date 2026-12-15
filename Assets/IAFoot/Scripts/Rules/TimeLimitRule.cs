@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace IAFoot
 {
-    /// <summary>Durée de match limitée, avec but en or optionnel en cas d'égalité.</summary>
+    // Limite de temps
     [CreateAssetMenu(menuName = "IA Foot/Rules/Time Limit", fileName = "TimeLimitRule")]
     public class TimeLimitRule : MatchRule
     {
@@ -12,6 +12,7 @@ namespace IAFoot
         [Tooltip("En cas d'égalité à la fin du temps, le prochain but gagne. Sinon : match nul.")]
         public bool goldenGoalOnDraw = true;
 
+        // Chrono
         public override void OnPlayingTick(MatchManager match, float deltaTime)
         {
             if (match.IsGoldenGoal || match.MatchTime < matchDuration)
@@ -27,12 +28,14 @@ namespace IAFoot
                 match.EndMatch(null);
         }
 
+        // But en or
         public override void OnGoalScored(MatchManager match, TeamId scoringTeam)
         {
             if (match.IsGoldenGoal)
                 match.EndMatch(scoringTeam);
         }
 
+        // Affichage
         public override string GetStatusText(MatchManager match)
         {
             if (match.IsGoldenGoal)

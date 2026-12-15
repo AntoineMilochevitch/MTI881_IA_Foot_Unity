@@ -5,9 +5,10 @@ using UnityEngine;
 
 namespace IAFoot.EditorTools
 {
-    /// <summary>Bascule la scène ouverte entre le mode "jeu" (humain contre bot) et le mode "entraînement" (agents IA).</summary>
+    // Mode entraînement ou jeu
     public static class TrainingSceneTools
     {
+        // Activer l'entraînement
         [MenuItem("IA Foot/Entraînement/Préparer la scène (tous les joueurs deviennent des agents)")]
         static void EnableTraining()
         {
@@ -37,7 +38,6 @@ namespace IAFoot.EditorTools
                 SetBrainEnabled(agent, true);
             }
 
-            // Pas de temps mort entre deux épisodes pendant l'entraînement.
             SetMatchTimings(0f, 0f, 0f);
             SyncArenaPrefabs();
 
@@ -47,6 +47,7 @@ namespace IAFoot.EditorTools
                       "Lancez `python train.py` dans le dossier python/, puis Play.", bridge);
         }
 
+        // Revenir au jeu
         [MenuItem("IA Foot/Entraînement/Revenir au mode jeu (humain contre bot)")]
         static void DisableTraining()
         {
@@ -69,6 +70,7 @@ namespace IAFoot.EditorTools
             Debug.Log("[IA Foot] Scène revenue au mode jeu.");
         }
 
+        // Utilitaires
         static void SetMatchTimings(float kickoff, float celebration, float matchOver)
         {
             foreach (MatchManager match in Object.FindObjectsByType<MatchManager>(FindObjectsSortMode.None))
@@ -82,7 +84,6 @@ namespace IAFoot.EditorTools
             }
         }
 
-        /// <summary>Les copies de l'ArenaReplicator viennent du prefab : il doit suivre la configuration de l'arène de la scène.</summary>
         static void SyncArenaPrefabs()
         {
             foreach (MatchManager match in Object.FindObjectsByType<MatchManager>(FindObjectsSortMode.None))

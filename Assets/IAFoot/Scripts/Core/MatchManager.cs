@@ -7,10 +7,10 @@ namespace IAFoot
     public enum MatchState
     {
         Idle,
-        /// <summary>Joueurs et ballon replacés, joueurs gelés quelques instants.</summary>
+
         Kickoff,
         Playing,
-        /// <summary>Un but vient d'être marqué : célébration puis nouvelle manche.</summary>
+
         GoalScored,
         MatchOver,
     }
@@ -29,12 +29,7 @@ namespace IAFoot
         public List<Transform> spawnPoints = new List<Transform>();
     }
 
-    /// <summary>
-    /// Orchestre une arène : score, manches, coups d'envoi, règles et événements.
-    /// Pas de singleton : on peut dupliquer l'objet "Arena" plusieurs fois dans une scène pour entraîner
-    /// des agents ML-Agents en parallèle. Toute la logique temporelle tourne en FixedUpdate pour rester
-    /// cohérente avec la physique et avec Time.timeScale.
-    /// </summary>
+    // Gestion du match
     [DefaultExecutionOrder(-50)]
     public class MatchManager : MonoBehaviour
     {
@@ -61,21 +56,21 @@ namespace IAFoot
         public List<MatchRule> rules = new List<MatchRule>();
 
         public event Action MatchStarted;
-        /// <summary>La manche en cours va être interrompue : déclenché juste AVANT le replacement (dernière observation valide).</summary>
+
         public event Action RoundEnding;
-        /// <summary>Joueurs et ballon viennent d'être replacés (idéal pour un EndEpisode / OnEpisodeBegin).</summary>
+
         public event Action RoundStarted;
-        /// <summary>Fin du gel du coup d'envoi.</summary>
+
         public event Action PlayStarted;
-        /// <summary>Équipe qui marque.</summary>
+
         public event Action<TeamId> GoalScored;
-        /// <summary>Équipe gagnante, ou null en cas de match nul.</summary>
+
         public event Action<TeamId?> MatchEnded;
 
         public MatchState State { get; private set; } = MatchState.Idle;
-        /// <summary>Temps de jeu effectif écoulé depuis le début du match.</summary>
+
         public float MatchTime { get; private set; }
-        /// <summary>Temps de jeu effectif écoulé depuis le début de la manche.</summary>
+
         public float RoundTime { get; private set; }
         public float StateTimeRemaining => stateTimer;
         public bool IsGoldenGoal { get; set; }
@@ -114,6 +109,7 @@ namespace IAFoot
                 StartMatch();
         }
 
+        // États du match
         void FixedUpdate()
         {
             float dt = Time.fixedDeltaTime;
@@ -153,9 +149,7 @@ namespace IAFoot
             }
         }
 
-        // ------------------------------------------------------------------ Contrôle du match
-
-        /// <summary>(Re)démarre un match complet : scores à zéro puis coup d'envoi.</summary>
+        // Contrôle du match
         public void StartMatch()
         {
             Array.Clear(scores, 0, scores.Length);
@@ -174,10 +168,8 @@ namespace IAFoot
             StartRound();
         }
 
-        /// <summary>Replace le ballon et les joueurs sans toucher au score (ex : ballon sorti, reset d'épisode).</summary>
         public void RestartRound() => StartRound();
 
-        /// <summary>Termine le match. winner = null pour un match nul.</summary>
         public void EndMatch(TeamId? winner)
         {
             if (State == MatchState.MatchOver)
@@ -230,6 +222,7 @@ namespace IAFoot
             PlayStarted?.Invoke();
         }
 
+        // Buts
         void OnBallEnteredGoal(GoalZone goal, SoccerBall enteringBall)
         {
             if (State != MatchState.Playing || enteringBall != ball)
@@ -253,8 +246,7 @@ namespace IAFoot
             }
         }
 
-        // ------------------------------------------------------------------ Placement
-
+        // Placement
         void RegisterPlayers()
         {
             allPlayers.Clear();
@@ -262,8 +254,6 @@ namespace IAFoot
             {
                 foreach (PlayerController player in team.players)
                 {
-                    // Awake du MatchManager précède OnEnable des joueurs : isActiveAndEnabled
-                    // peut encore être faux pour un joueur pourtant actif dans la scène.
                     if (!player || !player.enabled || !player.gameObject.activeInHierarchy)
                         continue;
                     player.Initialize(this, team.id);
@@ -299,7 +289,6 @@ namespace IAFoot
             if (index < team.spawnPoints.Count && team.spawnPoints[index])
                 return team.spawnPoints[index].position;
 
-            // Pas assez de points d'apparition : on aligne les joueurs dans leur propre moitié.
             float side = -team.id.AttackSign();
             return transform.TransformPoint(new Vector3(side * 0.8f, 0.05f, (index - 0.5f) * 0.4f));
         }
@@ -312,8 +301,6 @@ namespace IAFoot
                     player.SetFrozen(frozen);
             }
         }
-
-        // ------------------------------------------------------------------ Requêtes
 
         public int GetScore(TeamId team) => scores[(int)team];
 
@@ -329,7 +316,6 @@ namespace IAFoot
 
         public GoalZone GetGoalDefendedBy(TeamId team) => goals.Find(g => g && g.DefendingTeam == team);
 
-        /// <summary>Textes fournis par les règles (chrono...), une ligne par règle.</summary>
         public string GetStatusText()
         {
             string text = null;
@@ -342,10 +328,7 @@ namespace IAFoot
             return text ?? string.Empty;
         }
 
-        // ------------------------------------------------------------------ Repère d'équipe (utile pour ML-Agents)
-        // Dans le repère d'une équipe, +X pointe toujours vers le but adverse. Un même réseau de neurones
-        // peut ainsi jouer des deux côtés du terrain (self-play) sans apprendre deux fois la même chose.
-
+        // Repère d'équipe
         public Quaternion GetAttackRotation(TeamId team) =>
             transform.rotation * Quaternion.LookRotation(Vector3.right * team.AttackSign(), Vector3.up);
 
@@ -360,7 +343,6 @@ namespace IAFoot
 
         static Vector3 MirrorForTeam(TeamId team, Vector3 v)
         {
-            // Rotation de 180° autour de Y (et non un miroir) pour garder un repère direct.
             return team.AttackSign() > 0f ? v : new Vector3(-v.x, v.y, -v.z);
         }
 
