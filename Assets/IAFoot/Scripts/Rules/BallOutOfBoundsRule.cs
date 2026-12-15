@@ -2,16 +2,18 @@ using UnityEngine;
 
 namespace IAFoot
 {
-    /// <summary>Relance la manche si le ballon sort de la zone de jeu (utile sans murs, ou si le ballon passe au travers).</summary>
+    // Ballon sorti
     [CreateAssetMenu(menuName = "IA Foot/Rules/Ball Out Of Bounds", fileName = "BallOutOfBoundsRule")]
     public class BallOutOfBoundsRule : MatchRule
     {
+        // Zone de jeu
         [Tooltip("Centre de la zone, dans l'espace local de l'arène.")]
         public Vector3 center;
 
         [Tooltip("Demi-dimensions de la zone, dans l'espace local de l'arène.")]
         public Vector3 halfExtents = new Vector3(2.8f, 2f, 2f);
 
+        // Remise en jeu
         public override void OnPlayingTick(MatchManager match, float deltaTime)
         {
             if (!match.Ball)
