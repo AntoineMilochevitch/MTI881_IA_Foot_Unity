@@ -3,12 +3,7 @@ using UnityEngine;
 
 namespace IAFoot
 {
-    /// <summary>
-    /// Ballon avec une physique plus réaliste que le Rigidbody de base :
-    /// traînée aérodynamique quadratique, effet Magnus (balles brossées / liftées / coupées),
-    /// résistance au roulement sur l'herbe et rotation cohérente avec le roulement.
-    /// Les rebonds sont gérés par le Physic Material du collider.
-    /// </summary>
+    // Ballon
     [RequireComponent(typeof(Rigidbody), typeof(SphereCollider))]
     public class SoccerBall : MonoBehaviour
     {
@@ -45,7 +40,6 @@ namespace IAFoot
         [SerializeField, Min(0f)] float stuckSpeed = 0.25f;
         [SerializeField, Min(0f)] float unstickSpeed = 1.5f;
 
-        /// <summary>(ballon, joueur) à chaque contact ou frappe d'un joueur.</summary>
         public event Action<SoccerBall, PlayerController> Touched;
 
         public Rigidbody Body => rb ? rb : rb = GetComponent<Rigidbody>();
@@ -87,6 +81,7 @@ namespace IAFoot
             homePosition = rb.position;
         }
 
+        // Physique du ballon
         void FixedUpdate()
         {
             float dt = Time.fixedDeltaTime;
@@ -116,6 +111,7 @@ namespace IAFoot
                 UpdateUnstick(dt, radius);
         }
 
+        // Anti-blocage
         void UpdateUnstick(float dt, float radius)
         {
             if (rb.linearVelocity.sqrMagnitude > stuckSpeed * stuckSpeed || !IsTouchingWall(radius))
@@ -136,7 +132,6 @@ namespace IAFoot
             rb.angularVelocity = Vector3.zero;
         }
 
-        /// <summary>Vrai si le ballon touche un collider statique quasi vertical (mur, poteau...).</summary>
         bool IsTouchingWall(float radius)
         {
             Vector3 center = rb.position;
@@ -147,7 +142,7 @@ namespace IAFoot
                 if (other == sphere || other.attachedRigidbody)
                     continue;
                 if (other is MeshCollider meshCollider && !meshCollider.convex)
-                    continue; // ClosestPoint n'accepte pas les mesh colliders concaves
+                    continue;
 
                 Vector3 away = center - other.ClosestPoint(center);
                 if (away.sqrMagnitude > 1e-8f && Mathf.Abs(away.normalized.y) < 0.5f)
@@ -156,13 +151,13 @@ namespace IAFoot
             return false;
         }
 
+        // Roulement
         void ApplyRolling(float dt, Vector3 v, Vector3 w, float radius)
         {
             Vector3 normal = groundHit.normal;
             Vector3 tangential = Vector3.ProjectOnPlane(v, normal);
             float tangentialSpeed = tangential.magnitude;
 
-            // Résistance au roulement : décélération constante le long du sol.
             if (tangentialSpeed > 0f)
             {
                 float drop = rollingResistance * dt;
@@ -180,13 +175,12 @@ namespace IAFoot
 
             rb.linearVelocity = v;
 
-            // La rotation converge vers un roulement sans glissement ; la toupie (axe normal) s'amortit.
             Vector3 rollingSpin = Vector3.Cross(normal, tangential) / radius;
             Vector3 topSpin = Vector3.Project(w, normal) * Mathf.Exp(-rollingGrip * 0.25f * dt);
             rb.angularVelocity = Vector3.Lerp(w, rollingSpin + topSpin, 1f - Mathf.Exp(-rollingGrip * dt));
         }
 
-        /// <summary>Frappe le ballon : remplace sa vitesse et sa rotation.</summary>
+        // Frappe et remise
         public void Kick(Vector3 velocity, Vector3 spin, PlayerController kicker)
         {
             rb.linearVelocity = Vector3.ClampMagnitude(velocity, maxSpeed);
@@ -194,7 +188,6 @@ namespace IAFoot
             RegisterTouch(kicker);
         }
 
-        /// <summary>Téléporte le ballon à l'arrêt (coup d'envoi).</summary>
         public void ResetBall(Vector3 position)
         {
             rb.linearVelocity = Vector3.zero;
@@ -207,6 +200,7 @@ namespace IAFoot
             LastTouchTime = float.NegativeInfinity;
         }
 
+        // Rebonds et touches
         void OnCollisionEnter(Collision collision)
         {
             if (collision.rigidbody && collision.rigidbody.TryGetComponent(out PlayerController player))

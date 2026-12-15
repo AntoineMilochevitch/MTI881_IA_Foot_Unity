@@ -5,13 +5,7 @@ using UnityEngine;
 
 namespace IAFoot
 {
-    /// <summary>
-    /// Zone de but (BoxCollider en trigger placé derrière la ligne). Le but est validé quand le ballon est
-    /// entièrement dans la zone, comme dans les vraies règles (ballon entièrement derrière la ligne).
-    /// Le ballon doit aussi être entré par l'ouverture de la cage (la ligne de but) : un ballon qui passe par
-    /// le côté, l'arrière ou le dessus du filet ne compte pas, même s'il finit dans la zone.
-    /// C'est le MatchManager qui décide si le but compte ; il déclenche ensuite <see cref="PlayCelebration"/>.
-    /// </summary>
+    // Zone de but
     [RequireComponent(typeof(BoxCollider))]
     public class GoalZone : MonoBehaviour
     {
@@ -33,7 +27,6 @@ namespace IAFoot
         [SerializeField] ParticleSystem goalEffect;
         [SerializeField] AudioSource goalSound;
 
-        /// <summary>Déclenché à chaque pas de physique tant que le ballon est dans le but.</summary>
         public event Action<GoalZone, SoccerBall> BallEntered;
 
         public TeamId DefendingTeam => defendingTeam;
@@ -45,7 +38,7 @@ namespace IAFoot
         Vector3 baseScale;
         Quaternion baseRotation;
         Coroutine celebration;
-        // Pour chaque ballon présent dans la zone : est-il entré par l'ouverture ?
+
         readonly Dictionary<SoccerBall, bool> entries = new Dictionary<SoccerBall, bool>();
 
         void Awake()
@@ -68,16 +61,15 @@ namespace IAFoot
             }
         }
 
-        /// <summary>Configuration depuis l'outil éditeur.</summary>
         public void Configure(TeamId defending, Transform target)
         {
             defendingTeam = defending;
             animatedTarget = target;
         }
 
-        /// <summary>Impose la direction de l'ouverture (repère local), au lieu de la déduire du centre de l'arène.</summary>
         public void SetMouthDirection(Vector3 localDirection) => mouthDirection = localDirection;
 
+        // Détection du ballon
         void OnTriggerStay(Collider other)
         {
             Rigidbody body = other.attachedRigidbody;
@@ -86,7 +78,6 @@ namespace IAFoot
 
             if (!entries.TryGetValue(ball, out bool throughMouth))
             {
-                // Premier pas de physique où le ballon touche la zone : on regarde par quelle face il arrive.
                 Vector3 local = transform.InverseTransformPoint(ball.Position) - Box.center;
                 Vector3 velocity = transform.InverseTransformDirection(ball.Velocity);
                 throughMouth = EntryFace(local, velocity, Box.size * 0.5f) == MouthFace();
@@ -106,14 +97,9 @@ namespace IAFoot
                 entries.Remove(ball);
         }
 
-        /// <summary>Code de face : axe * 2 + (1 si face positive, 0 si négative).</summary>
+        // Entrée par l'ouverture
         public static int FaceCode(int axis, bool positive) => axis * 2 + (positive ? 1 : 0);
 
-        /// <summary>
-        /// Face de la boîte (centrée en 0, demi-tailles `half`) par laquelle un objet en `local`, de vitesse `velocity`,
-        /// est entré. Centre encore hors de la boîte : la face qu'il dépasse le plus. Centre à l'intérieur : la face
-        /// par laquelle sort le rayon remonté à contre-sens de la vitesse. Immobile à l'intérieur : la face la plus proche.
-        /// </summary>
         public static int EntryFace(Vector3 local, Vector3 velocity, Vector3 half)
         {
             int face = -1;
@@ -162,7 +148,6 @@ namespace IAFoot
             return face;
         }
 
-        /// <summary>Face de l'ouverture de la cage : axe horizontal local le plus aligné avec la direction du terrain.</summary>
         public int MouthFace()
         {
             Vector3 local = mouthDirection;
@@ -173,7 +158,6 @@ namespace IAFoot
                 local = transform.InverseTransformDirection(field - Center);
             }
 
-            // Une cage s'ouvre sur le côté : on ignore l'axe local le plus vertical.
             Vector3 up = transform.InverseTransformDirection(Vector3.up);
             int vertical = Mathf.Abs(up.x) >= Mathf.Abs(up.y) && Mathf.Abs(up.x) >= Mathf.Abs(up.z) ? 0
                          : Mathf.Abs(up.y) >= Mathf.Abs(up.z) ? 1 : 2;
@@ -200,6 +184,7 @@ namespace IAFoot
             return true;
         }
 
+        // Célébration
         public void PlayCelebration()
         {
             if (goalEffect)
@@ -216,7 +201,6 @@ namespace IAFoot
         {
             for (float t = 0f; t < 1f; t += Time.deltaTime / celebrationDuration)
             {
-                // Oscillation amortie : la cage "encaisse" le ballon.
                 float damping = 1f - t;
                 float wave = Mathf.Sin(t * Mathf.PI * 6f) * damping;
                 animatedTarget.localScale = baseScale * (1f + punchScale * Mathf.Abs(wave));
@@ -234,6 +218,7 @@ namespace IAFoot
             animatedTarget.localRotation = baseRotation;
         }
 
+        // Gizmos
         void OnDrawGizmos()
         {
             BoxCollider b = GetComponent<BoxCollider>();
@@ -251,7 +236,7 @@ namespace IAFoot
 
             if (!requireEntryThroughMouth)
                 return;
-            // Ouverture de la cage : seule face par laquelle un but peut entrer.
+
             int face = MouthFace();
             int axis = face / 2;
             Vector3 offset = Vector3.zero, size = b.size;

@@ -1,20 +1,3 @@
-"""Back-end d'entraînement d'IA Foot - pour l'instant en mode debug.
-
-Ce script :
-  1. attend la connexion d'Unity et affiche la description des observations / actions ;
-  2. affiche le contenu de chaque batch de parties reçu (aucun entraînement n'est fait pour le moment) ;
-  3. envoie un modèle de démonstration (poids aléatoires) à Unity, qui l'installe sur les agents.
-
-L'entraînement PyTorch viendra se brancher dans `DebugTrainer.on_batch`.
-
-Exemples :
-    python train.py                         # MLP aléatoire envoyé à la connexion
-    python train.py --model tree            # arbre de décision + actions discrètes
-    python train.py --model none            # n'envoie rien : les agents restent en exploration aléatoire
-    python train.py --resend-every 5        # nouveau modèle tous les 5 batchs (test du remplacement à chaud)
-    python train.py --time-scale 1          # temps réel (par défaut la simulation Unity est accélérée x10)
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -26,15 +9,13 @@ import numpy as np
 
 from iafoot import Batch, DecoderExport, ModelExport, TrainingServer, UnityConnection, models, protocol
 
-
+# Modèles de démo
 def build_demo_model(kind: str, obs_size: int, actions: list[dict[str, Any]], rng: np.random.Generator,
                      deterministic: bool) -> tuple[ModelExport, DecoderExport] | None:
-    """Fabrique un modèle à poids aléatoires du type demandé, pour tester la chaîne Python -> Unity."""
     if kind == "none":
         return None
 
     action_size = len(actions)
-    # Boutons (tir, tacle, saut) : logit initial de -2, soit ~12 % de chances d'appuyer à chaque décision.
     output_bias = np.array([-2.0 if a["type"] == "binary" else 0.0 for a in actions], dtype=np.float32)
 
     if kind == "mlp":
@@ -43,10 +24,9 @@ def build_demo_model(kind: str, obs_size: int, actions: list[dict[str, Any]], rn
             import torch
             from torch import nn
         except ImportError:
-            # Sans PyTorch : même architecture, décrite directement en numpy.
             sizes = [obs_size, hidden, hidden, action_size]
             weights = [rng.normal(0, 1 / np.sqrt(n_in), size=(n_out, n_in)) for n_in, n_out in zip(sizes, sizes[1:])]
-            weights[-1] *= 0.01  # sorties proches de 0 : comportement d'abord dominé par l'exploration
+            weights[-1] *= 0.01
             biases = [np.zeros(n_out) for n_out in sizes[1:-1]] + [output_bias]
             model = models.mlp(weights, biases, ["tanh", "tanh", None])
             model = model.with_check(rng.normal(size=obs_size))
@@ -59,7 +39,7 @@ def build_demo_model(kind: str, obs_size: int, actions: list[dict[str, Any]], rn
             with torch.no_grad():
                 network[-1].weight.mul_(0.01)
                 network[-1].bias.copy_(torch.from_numpy(output_bias))
-            model = models.from_torch(network)  # joint un exemple calculé par PyTorch, vérifié par Unity
+            model = models.from_torch(network)
         return model, models.direct_decoder(log_std=-0.7, deterministic=deterministic)
 
     if kind == "linear":
@@ -67,7 +47,6 @@ def build_demo_model(kind: str, obs_size: int, actions: list[dict[str, Any]], rn
         return model.with_check(rng.normal(size=obs_size)), models.direct_decoder(deterministic=deterministic)
 
     if kind == "tree":
-        # Arbre binaire complet de profondeur 3 : 7 nœuds internes puis 8 feuilles, un score par action discrète.
         table = models.foot_action_table()
         internal, leaves = 7, 8
         nodes = internal + leaves
@@ -81,9 +60,8 @@ def build_demo_model(kind: str, obs_size: int, actions: list[dict[str, Any]], rn
 
     raise ValueError(f"Type de modèle de démonstration inconnu : {kind}")
 
-
+# Entraîneur de test
 class DebugTrainer:
-    """Affiche ce qu'Unity envoie. C'est ici que l'entraînement PyTorch prendra place."""
 
     def __init__(self, args: argparse.Namespace):
         self.args = args
@@ -91,8 +69,6 @@ class DebugTrainer:
         self.version = 0
         self.batches_received = 0
         self.transitions_received = 0
-
-    # ------------------------------------------------------------------ Connexion
 
     def on_connect(self, connection: UnityConnection) -> None:
         hello = connection.hello or {}
@@ -129,8 +105,7 @@ class DebugTrainer:
               f"{self.transitions_received} transitions | {protocol.format_size(connection.bytes_received)} reçus, "
               f"{protocol.format_size(connection.bytes_sent)} envoyés ===", flush=True)
 
-    # ------------------------------------------------------------------ Python -> Unity
-
+    # Envoi des modèles
     def send_models(self, connection: UnityConnection) -> None:
         for behavior in connection.behaviors:
             demo = build_demo_model(self.args.model, behavior["obs_size"], behavior["actions"],
@@ -152,15 +127,12 @@ class DebugTrainer:
         else:
             print(f"  <- Unity a REFUSÉ le modèle v{header.get('version')} : {header.get('error')}", flush=True)
 
-    # ------------------------------------------------------------------ Unity -> Python
-
+    # Batchs reçus
     def on_batch(self, connection: UnityConnection, batch: Batch) -> None:
         self.batches_received += 1
         self.transitions_received += len(batch)
         self.print_batch(batch)
 
-        # TODO entraînement : c'est ici qu'on mettra à jour le réseau PyTorch avec `batch`,
-        # puis qu'on renverra les nouveaux poids avec connection.send_model(models.from_torch(reseau), ...).
         print(f"  [python] Batch décodé. Aucun entraînement pour l'instant : les données sont seulement affichées. "
               f"Total depuis le lancement : {self.batches_received} batch(s), {self.transitions_received} transitions.")
 
@@ -214,7 +186,7 @@ class DebugTrainer:
             print(f"      obs     = {np.array2string(batch.obs[i], precision=2, suppress_small=True, max_line_width=140)}")
             print(f"      action  = {np.array2string(batch.actions[i], precision=2, suppress_small=True)}")
 
-
+# Lancement
 def main() -> None:
     parser = argparse.ArgumentParser(description="Back-end d'entraînement IA Foot (mode debug).")
     parser.add_argument("--host", default="127.0.0.1")
@@ -233,7 +205,6 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
 
-    # Console Windows : évite un plantage sur les caractères accentués.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -246,7 +217,6 @@ def main() -> None:
     server.on_model_ack = trainer.on_model_ack
     server.on_disconnect = trainer.on_disconnect
     server.serve_forever()
-
 
 if __name__ == "__main__":
     main()

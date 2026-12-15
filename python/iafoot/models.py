@@ -1,23 +1,3 @@
-"""Description des modèles envoyés à Unity.
-
-Un modèle est décrit par un objet JSON ("spec") qui référence des tableaux de poids par leur nom.
-Unity reconstruit le modèle à partir de cette description : il n'y a donc aucune dépendance à PyTorch
-côté jeu, et le format n'est pas limité aux réseaux de neurones.
-
-Types de modèles compris par Unity (registre extensible, voir PolicyModels.cs) :
-    sequential / mlp   suite de couches : dense, activation, layer_norm
-    linear             une seule couche dense
-    decision_tree      arbre binaire au format scikit-learn
-    ensemble           moyenne ou somme pondérée de modèles quelconques (forêts, boosting...)
-    constant           sortie fixe
-
-N'importe quel modèle peut recevoir une normalisation d'entrée avec `with_input_norm`.
-
-Décodeurs d'actions (comment la sortie du modèle devient une action) :
-    direct     une sortie par dimension d'action : moyenne gaussienne (continu) ou logit (bouton)
-    discrete   un score par ligne d'une table d'actions : argmax, epsilon-greedy ou softmax
-"""
-
 from __future__ import annotations
 
 import itertools
@@ -29,27 +9,21 @@ import numpy as np
 
 _counter = itertools.count()
 
-
 def _unique(prefix: str) -> str:
-    """Nom de tenseur unique : plusieurs modèles peuvent cohabiter dans un même message."""
     return f"{prefix}{next(_counter)}"
 
-
+# Export des modèles
 @dataclass
 class ModelExport:
-    """Un modèle prêt à être envoyé : sa description JSON et ses tableaux de poids."""
 
     spec: dict[str, Any]
     tensors: dict[str, np.ndarray] = field(default_factory=dict)
-    #: Exemple (entrée, sortie attendue). Unity refuse le modèle si son propre calcul donne autre chose.
     check: tuple[np.ndarray, np.ndarray] | None = None
 
     def predict(self, observation: Sequence[float]) -> np.ndarray:
-        """Évalue le modèle en numpy, avec exactement la sémantique implémentée côté Unity."""
         return _predict(self.spec, self.tensors, np.asarray(observation, dtype=np.float32))
 
     def with_input_norm(self, mean: Sequence[float], std: Sequence[float], clip: float = 10.0) -> ModelExport:
-        """Ajoute (x - mean) / std avant le modèle (statistiques des observations calculées côté Python)."""
         prefix = _unique("norm")
         spec = dict(self.spec)
         spec["input_norm"] = {"mean": f"{prefix}.mean", "std": f"{prefix}.std", "clip": float(clip)}
@@ -59,27 +33,17 @@ class ModelExport:
         return ModelExport(spec, tensors, None)
 
     def with_check(self, observation: Sequence[float], expected: Sequence[float] | None = None) -> ModelExport:
-        """Joint un exemple de vérification. Sans `expected`, la sortie de référence est calculée en numpy."""
         observation = np.asarray(observation, dtype=np.float32)
         output = self.predict(observation) if expected is None else np.asarray(expected, dtype=np.float32)
         return ModelExport(self.spec, self.tensors, (observation, output))
-
 
 @dataclass
 class DecoderExport:
     spec: dict[str, Any]
     tensors: dict[str, np.ndarray] = field(default_factory=dict)
 
-
-# --------------------------------------------------------------------------- Réseaux et modèles linéaires
-
-
+# Réseaux
 def mlp(weights: Sequence[np.ndarray], biases: Sequence[np.ndarray | None], activations: Sequence[str | None]) -> ModelExport:
-    """Perceptron multicouche à partir de tableaux numpy.
-
-    `weights[i]` est de forme [sorties, entrées] (convention de torch.nn.Linear) et `activations[i]`
-    est le nom de l'activation appliquée après la couche i (None pour aucune).
-    """
     if not (len(weights) == len(biases) == len(activations)):
         raise ValueError("weights, biases et activations doivent avoir la même longueur")
 
@@ -97,9 +61,7 @@ def mlp(weights: Sequence[np.ndarray], biases: Sequence[np.ndarray | None], acti
         layers.append(layer)
     return ModelExport({"type": "sequential", "layers": layers}, tensors)
 
-
 def linear(weight: np.ndarray, bias: np.ndarray | None = None) -> ModelExport:
-    """Modèle linéaire y = W·x + b, avec W de forme [sorties, entrées]."""
     prefix = _unique("linear")
     spec: dict[str, Any] = {"type": "linear", "weight": f"{prefix}.weight"}
     tensors = {spec["weight"]: np.asarray(weight, dtype=np.float32)}
@@ -108,15 +70,7 @@ def linear(weight: np.ndarray, bias: np.ndarray | None = None) -> ModelExport:
         tensors[spec["bias"]] = np.asarray(bias, dtype=np.float32)
     return ModelExport(spec, tensors)
 
-
 def from_torch(module: Any, check: bool = True) -> ModelExport:
-    """Convertit un réseau PyTorch séquentiel (nn.Sequential, éventuellement imbriqués).
-
-    Couches gérées : Linear, LayerNorm (1D), ReLU, Tanh, Sigmoid, LeakyReLU, ELU, GELU, SiLU, Softplus,
-    Softmax ; Identity, Dropout et Flatten sont ignorées (sans effet à l'inférence).
-    Avec `check=True`, une entrée aléatoire et la sortie calculée par PyTorch sont jointes au modèle :
-    Unity vérifie alors que sa propre implémentation donne le même résultat.
-    """
     import torch
     from torch import nn
 
@@ -187,21 +141,12 @@ def from_torch(module: Any, check: bool = True) -> ModelExport:
         export.check = (example.numpy().astype(np.float32), expected.numpy().astype(np.float32))
     return export
 
-
 def _torch_activations(nn: Any) -> dict[type, str]:
     return {nn.ReLU: "relu", nn.Tanh: "tanh", nn.Sigmoid: "sigmoid", nn.SiLU: "silu", nn.Softmax: "softmax"}
 
-
-# --------------------------------------------------------------------------- Arbres et ensembles
-
-
+# Arbres et ensembles
 def decision_tree(feature: Sequence[int], threshold: Sequence[float], left: Sequence[int], right: Sequence[int],
                   value: np.ndarray) -> ModelExport:
-    """Arbre de décision binaire.
-
-    Au nœud i : on va vers `left[i]` si x[feature[i]] <= threshold[i], sinon vers `right[i]`.
-    Une feuille a left[i] == -1 et renvoie la ligne `value[i]` (forme [noeuds, sorties]).
-    """
     prefix = _unique("tree")
     tensors = {
         f"{prefix}.feature": np.asarray(feature, dtype=np.int32),
@@ -215,15 +160,9 @@ def decision_tree(feature: Sequence[int], threshold: Sequence[float], left: Sequ
     spec = {"type": "decision_tree", **{key.split(".")[1]: key for key in tensors}}
     return ModelExport(spec, tensors)
 
-
 def from_sklearn_tree(estimator: Any) -> ModelExport:
-    """Convertit un DecisionTreeRegressor / DecisionTreeClassifier de scikit-learn déjà entraîné.
-
-    Régression : la sortie est la valeur prédite (une colonne par sortie).
-    Classification : la sortie est la probabilité de chaque classe (à utiliser avec un décodeur 'discrete').
-    """
     tree = estimator.tree_
-    value = np.asarray(tree.value, dtype=np.float64)  # [noeuds, sorties, classes]
+    value = np.asarray(tree.value, dtype=np.float64)
     if hasattr(estimator, "classes_"):
         if value.shape[1] != 1:
             raise NotImplementedError("Classifieur multi-sorties non géré")
@@ -235,10 +174,8 @@ def from_sklearn_tree(estimator: Any) -> ModelExport:
     feature = np.where(tree.children_left < 0, 0, tree.feature)
     return decision_tree(feature, tree.threshold, tree.children_left, tree.children_right, value)
 
-
 def ensemble(models: Sequence[ModelExport], aggregate: str = "mean", weights: Sequence[float] | None = None,
              bias: Sequence[float] | None = None) -> ModelExport:
-    """Combine des modèles quelconques : 'mean' (forêt aléatoire, bagging) ou 'sum' (+ poids et biais : boosting)."""
     if aggregate not in ("mean", "sum"):
         raise ValueError("aggregate doit valoir 'mean' ou 'sum'")
     spec: dict[str, Any] = {"type": "ensemble", "aggregate": aggregate, "models": [model.spec for model in models]}
@@ -254,49 +191,26 @@ def ensemble(models: Sequence[ModelExport], aggregate: str = "mean", weights: Se
         tensors[spec["bias"]] = np.asarray(bias, dtype=np.float32)
     return ModelExport(spec, tensors)
 
-
 def from_sklearn_forest(estimator: Any) -> ModelExport:
-    """Convertit un RandomForestRegressor / RandomForestClassifier de scikit-learn."""
     return ensemble([from_sklearn_tree(tree) for tree in estimator.estimators_], aggregate="mean")
 
-
 def constant(value: Sequence[float]) -> ModelExport:
-    """Modèle qui renvoie toujours la même sortie (utile pour tester la chaîne)."""
     return ModelExport({"type": "constant", "value": [float(v) for v in value]})
 
-
-# --------------------------------------------------------------------------- Décodeurs d'actions
-
-
+# Décodeurs
 def direct_decoder(log_std: float | Sequence[float] = -0.7, deterministic: bool = False) -> DecoderExport:
-    """Une sortie du modèle par dimension d'action.
-
-    Dimension continue : action ~ Normale(sortie, exp(log_std)). Dimension bouton : sortie = logit de
-    la probabilité d'appuyer. `deterministic=True` supprime l'exploration (évaluation).
-    """
     values = [float(log_std)] if np.isscalar(log_std) else [float(v) for v in log_std]
     return DecoderExport({"type": "direct", "log_std": values, "deterministic": bool(deterministic)})
 
-
 def discrete_decoder(actions: np.ndarray, mode: str = "argmax", epsilon: float = 0.1,
                      temperature: float = 1.0) -> DecoderExport:
-    """Le modèle sort un score par ligne de `actions` (forme [N, taille d'action]).
-
-    mode : 'argmax', 'epsilon_greedy' (Q-learning) ou 'softmax' (tirage selon softmax(scores / temperature)).
-    """
     if mode not in ("argmax", "epsilon_greedy", "softmax"):
         raise ValueError("mode doit valoir 'argmax', 'epsilon_greedy' ou 'softmax'")
     name = _unique("actions")
     spec = {"type": "discrete", "actions": name, "mode": mode, "epsilon": float(epsilon), "temperature": float(temperature)}
     return DecoderExport(spec, {name: np.asarray(actions, dtype=np.float32)})
 
-
 def foot_action_table() -> np.ndarray:
-    """Petite table d'actions discrètes pour le jeu de foot.
-
-    Colonnes : move_x, move_z, shoot, shoot_power, shoot_curve, tackle, jump (voir FootSpaces.cs).
-    Lignes : immobile, 8 directions, 8 directions + tir fort, tir faible, tacle vers l'avant, saut.
-    """
     rows = [[0, 0, 0, 0, 0, 0, 0]]
     directions = [(math.cos(k * math.pi / 4), math.sin(k * math.pi / 4)) for k in range(8)]
     rows += [[x, z, 0, 0, 0, 0, 0] for x, z in directions]
@@ -304,16 +218,12 @@ def foot_action_table() -> np.ndarray:
     rows += [[1, 0, 1, -0.5, 0, 0, 0], [1, 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 0, 1]]
     return np.asarray(rows, dtype=np.float32)
 
-
-# --------------------------------------------------------------------------- Évaluation de référence (numpy)
-
 _erf = np.vectorize(math.erf, otypes=[np.float64])
 
-
+# Prédiction Python
 def _softmax(x: np.ndarray) -> np.ndarray:
     e = np.exp(x - x.max())
     return e / e.sum()
-
 
 def _activate(name: str | None, x: np.ndarray, spec: dict[str, Any]) -> np.ndarray:
     if not name or name in ("identity", "linear", "none"):
@@ -338,10 +248,8 @@ def _activate(name: str | None, x: np.ndarray, spec: dict[str, Any]) -> np.ndarr
         return np.where(x > 0, x, spec.get("alpha", 1.0) * (np.exp(np.minimum(x, 0)) - 1))
     raise NotImplementedError(f"Activation inconnue : {name}")
 
-
 def _resolve(reference: Any, tensors: dict[str, np.ndarray]) -> np.ndarray:
     return tensors[reference] if isinstance(reference, str) else np.asarray(reference, dtype=np.float32)
-
 
 def _predict(spec: dict[str, Any], tensors: dict[str, np.ndarray], x: np.ndarray) -> np.ndarray:
     x = x.astype(np.float64)
@@ -377,7 +285,6 @@ def _predict(spec: dict[str, Any], tensors: dict[str, np.ndarray], x: np.ndarray
         left, right = _resolve(spec["left"], tensors), _resolve(spec["right"], tensors)
         node = 0
         while left[node] >= 0:
-            # Comparaison en float32, comme côté Unity.
             node = int(left[node] if np.float32(x[int(feature[node])]) <= np.float32(threshold[node]) else right[node])
         y = _resolve(spec["value"], tensors)[node]
     elif kind == "ensemble":

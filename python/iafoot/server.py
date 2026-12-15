@@ -1,10 +1,3 @@
-"""Serveur TCP auquel Unity se connecte.
-
-Unity envoie "hello" (description des observations / actions) puis des "batch" de transitions.
-Python peut à tout moment envoyer "set_model" (nouveau modèle) ou "set_config" (réglages).
-Plusieurs instances d'Unity peuvent se connecter en même temps (entraînement parallèle).
-"""
-
 from __future__ import annotations
 
 import socket
@@ -20,31 +13,25 @@ import numpy as np
 from . import protocol
 from .models import DecoderExport, ModelExport
 
-
+# Lot de transitions
 @dataclass
 class Batch:
-    """Un lot de transitions envoyé par Unity pour un comportement.
-
-    Les transitions sont dans l'ordre chronologique, tous agents mélangés. `trajectories()` les regroupe.
-    `terminated` : l'épisode s'est vraiment fini (but) -> pas de valeur future à estimer.
-    `truncated`  : l'épisode a été coupé (limite de pas, remise en jeu) -> bootstrapper avec `next_obs`.
-    """
 
     behavior: str
     batch_id: int
-    obs: np.ndarray            # [N, obs_size] float32
-    actions: np.ndarray        # [N, action_size] float32
-    rewards: np.ndarray        # [N] float32
-    next_obs: np.ndarray | None  # [N, obs_size] float32 (None si désactivé dans Unity)
-    terminated: np.ndarray     # [N] bool
-    truncated: np.ndarray      # [N] bool
-    log_probs: np.ndarray      # [N] float32 : log-probabilité de l'action au moment où elle a été choisie
-    action_index: np.ndarray   # [N] int32 : indice dans la table d'actions (décodeur 'discrete'), sinon -1
-    agent_id: np.ndarray       # [N] int32
-    episode_id: np.ndarray     # [N] int32
-    step: np.ndarray           # [N] int32 : numéro de la décision dans l'épisode
-    model_version: np.ndarray  # [N] int32 : version du modèle qui a choisi l'action (0 = aléatoire)
-    episodes: list[dict[str, Any]]  # épisodes terminés depuis le batch précédent
+    obs: np.ndarray
+    actions: np.ndarray
+    rewards: np.ndarray
+    next_obs: np.ndarray | None
+    terminated: np.ndarray
+    truncated: np.ndarray
+    log_probs: np.ndarray
+    action_index: np.ndarray
+    agent_id: np.ndarray
+    episode_id: np.ndarray
+    step: np.ndarray
+    model_version: np.ndarray
+    episodes: list[dict[str, Any]]
     header: dict[str, Any]
 
     def __len__(self) -> int:
@@ -52,7 +39,6 @@ class Batch:
 
     @property
     def nbytes(self) -> int:
-        """Taille en mémoire des tableaux du batch, en octets."""
         arrays = (self.obs, self.actions, self.rewards, self.next_obs, self.terminated, self.truncated, self.log_probs,
                   self.action_index, self.agent_id, self.episode_id, self.step, self.model_version)
         return sum(int(array.nbytes) for array in arrays if array is not None)
@@ -79,15 +65,13 @@ class Batch:
         )
 
     def trajectories(self) -> dict[tuple[int, int], np.ndarray]:
-        """Indices des transitions de chaque (agent_id, episode_id), triés par numéro de pas."""
         groups: dict[tuple[int, int], list[int]] = {}
         for i, key in enumerate(zip(self.agent_id.tolist(), self.episode_id.tolist())):
             groups.setdefault(key, []).append(i)
         return {key: np.asarray(sorted(indices, key=lambda i: self.step[i])) for key, indices in groups.items()}
 
-
+# Connexion Unity
 class UnityConnection:
-    """Une instance d'Unity connectée."""
 
     def __init__(self, sock: socket.socket, address: tuple[str, int], debug: bool = True):
         self.address = address
@@ -116,10 +100,6 @@ class UnityConnection:
 
     def send_model(self, model: ModelExport, *, version: int, behavior: str = "*",
                    decoder: DecoderExport | None = None) -> None:
-        """Envoie un modèle : Unity le reconstruit et l'installe aussitôt sur les agents du comportement.
-
-        behavior="*" vise tous les comportements. Unity répond par un message "model_ack".
-        """
         header: dict[str, Any] = {"type": "set_model", "behavior": behavior, "version": int(version), "model": model.spec}
         tensors = dict(model.tensors)
         if decoder is not None:
@@ -131,7 +111,6 @@ class UnityConnection:
         self.send(header, tensors)
 
     def set_config(self, *, time_scale: float | None = None, batch_size: int | None = None, flush: bool = False) -> None:
-        """Change la vitesse de simulation, le seuil d'envoi des batchs, ou force l'envoi du batch en cours."""
         header: dict[str, Any] = {"type": "set_config"}
         if time_scale is not None:
             header["time_scale"] = float(time_scale)
@@ -147,17 +126,13 @@ class UnityConnection:
         except OSError:
             pass
 
-
 Handler = Callable[..., None]
 
-
+# Journal
 def _log(direction: str, text: str) -> None:
-    """Ligne de debug horodatée : '<-' = reçu d'Unity, '->' = envoyé à Unity, '..' = traitement local."""
     print(f"[{time.strftime('%H:%M:%S')}] {direction} {text}", flush=True)
 
-
 def _describe(header: dict[str, Any], tensors: dict[str, Any]) -> str:
-    """Résumé en une ligne du contenu d'un message."""
     kind = header.get("type")
     if kind == "hello":
         behaviors = header.get("behaviors", [])
@@ -177,22 +152,12 @@ def _describe(header: dict[str, Any], tensors: dict[str, Any]) -> str:
         return f"set_config : {settings}"
     return f"message '{kind}'"
 
-
+# Serveur
 class TrainingServer:
-    """Accepte les connexions d'Unity et distribue les messages à des fonctions de rappel.
-
-    on_connect(connection)             après réception du "hello" (connection.hello / connection.behaviors)
-    on_batch(connection, batch)        à chaque lot de transitions
-    on_model_ack(connection, header)   réponse d'Unity à un send_model (header["ok"], header["error"])
-    on_disconnect(connection)
-
-    Les rappels sont exécutés un par un (verrou global), même avec plusieurs instances d'Unity.
-    """
 
     def __init__(self, host: str = "127.0.0.1", port: int = 5005, debug: bool = True):
         self.host = host
         self.port = port
-        #: Affiche une ligne par message reçu / envoyé, avec sa taille.
         self.debug = debug
         self.connections: list[UnityConnection] = []
         self.on_connect: Handler | None = None
@@ -210,7 +175,6 @@ class TrainingServer:
             listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             listener.bind((self.host, self.port))
             listener.listen()
-            # Délai court : sous Windows, accept() bloquant empêcherait Ctrl+C de fonctionner.
             listener.settimeout(0.5)
             print(f"[serveur] En écoute sur {self.host}:{self.port} - lancez Play dans Unity (Ctrl+C pour arrêter).", flush=True)
 
@@ -239,12 +203,13 @@ class TrainingServer:
         with self._callback_lock:
             try:
                 handler(*args)
-            except Exception:  # noqa: BLE001 - une erreur dans le code d'entraînement ne doit pas couper Unity
+            except Exception:
                 name = getattr(handler, "__name__", repr(handler))
                 print(f"\n[serveur] ERREUR dans votre fonction '{name}' (la connexion avec Unity est conservée) :", flush=True)
                 traceback.print_exc()
                 sys.stderr.flush()
 
+    # Boucle de réception
     def _serve(self, connection: UnityConnection) -> None:
         self.connections.append(connection)
         try:

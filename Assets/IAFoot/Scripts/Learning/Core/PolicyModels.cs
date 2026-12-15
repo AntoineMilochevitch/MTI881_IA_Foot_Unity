@@ -3,15 +3,11 @@ using System.Collections.Generic;
 
 namespace IAFoot.Learning
 {
-    /// <summary>
-    /// Modèle quelconque : un vecteur d'observations en entrée, un vecteur de sortie.
-    /// Réseau de neurones, modèle linéaire, arbre de décision, ensemble... tout ce qui sait faire ça convient.
-    /// </summary>
+    // Interface du modèle
     public interface IPolicyModel
     {
         int OutputSize { get; }
 
-        /// <summary>Lève une exception si le modèle ne peut pas consommer des observations de cette taille.</summary>
         void CheckInputSize(int inputSize);
 
         void Evaluate(float[] input, float[] output);
@@ -19,7 +15,7 @@ namespace IAFoot.Learning
         string Describe();
     }
 
-    /// <summary>Donne accès aux tenseurs du message pendant la construction d'un modèle.</summary>
+    // Lecture des tenseurs
     public sealed class ModelBuildContext
     {
         readonly Dictionary<string, Tensor> tensors;
@@ -29,10 +25,6 @@ namespace IAFoot.Learning
             this.tensors = tensors ?? new Dictionary<string, Tensor>();
         }
 
-        /// <summary>
-        /// Résout une référence : soit le nom d'un tenseur du message (cas normal pour les poids),
-        /// soit des nombres écrits directement dans le JSON (pratique pour les petits vecteurs).
-        /// </summary>
         public Tensor Resolve(object reference, string what)
         {
             switch (reference)
@@ -80,10 +72,6 @@ namespace IAFoot.Learning
         }
     }
 
-    /// <summary>
-    /// Registre des types de modèles. Pour ajouter un nouveau type (ex : "knn", "gru"...), écrire une classe
-    /// qui implémente <see cref="IPolicyModel"/> puis appeler <see cref="Register"/> : aucun autre code à modifier.
-    /// </summary>
     public static class PolicyModelFactory
     {
         public delegate IPolicyModel Builder(Dictionary<string, object> spec, ModelBuildContext context);
@@ -111,7 +99,6 @@ namespace IAFoot.Learning
 
             IPolicyModel model = builder(spec, context);
 
-            // Normalisation des entrées, disponible pour n'importe quel type de modèle.
             if (spec.Has("input_norm"))
             {
                 Dictionary<string, object> norm = spec["input_norm"].AsObject("input_norm");
@@ -124,12 +111,9 @@ namespace IAFoot.Learning
         }
     }
 
-    // ---------------------------------------------------------------------- Réseau séquentiel
-
-    /// <summary>Couche d'un <see cref="SequentialModel"/>.</summary>
+    // Couches
     public interface ILayer
     {
-        /// <summary>Taille de sortie pour cette taille d'entrée (lève une exception si incompatible).</summary>
         int GetOutputSize(int inputSize);
 
         void Forward(float[] input, float[] output);
@@ -137,7 +121,6 @@ namespace IAFoot.Learning
         string Describe();
     }
 
-    /// <summary>Registre des types de couches (même principe que <see cref="PolicyModelFactory"/>).</summary>
     public static class LayerFactory
     {
         public delegate ILayer Builder(Dictionary<string, object> spec, ModelBuildContext context);
@@ -164,6 +147,7 @@ namespace IAFoot.Learning
 
     public delegate void Activation(float[] values);
 
+    // Activations
     public static class Activations
     {
         public delegate Activation Builder(Dictionary<string, object> spec);
@@ -195,7 +179,6 @@ namespace IAFoot.Learning
 
         public static void Register(string name, Builder builder) => Builders[name] = builder;
 
-        /// <summary>Retourne null pour l'identité.</summary>
         public static Activation Get(string name, Dictionary<string, object> spec)
         {
             if (string.IsNullOrEmpty(name))
@@ -229,7 +212,6 @@ namespace IAFoot.Learning
                 values[i] = f(values[i]);
         }
 
-        // Approximation d'Abramowitz et Stegun (7.1.26), erreur maximale ≈ 1.5e-7.
         static float Erf(float x)
         {
             float sign = x < 0f ? -1f : 1f;
@@ -240,7 +222,6 @@ namespace IAFoot.Learning
         }
     }
 
-    /// <summary>y = activation(W·x + b), avec W de forme [sorties, entrées] (convention de torch.nn.Linear).</summary>
     public sealed class DenseLayer : ILayer
     {
         readonly float[] weight;
@@ -325,7 +306,6 @@ namespace IAFoot.Learning
         public string Describe() => name;
     }
 
-    /// <summary>Normalisation de couche (torch.nn.LayerNorm sur la dernière dimension).</summary>
     public sealed class LayerNormLayer : ILayer
     {
         readonly float[] weight;
@@ -371,7 +351,7 @@ namespace IAFoot.Learning
         public string Describe() => $"layer_norm({size})";
     }
 
-    /// <summary>Suite de couches appliquées l'une après l'autre : couvre les MLP et les modèles linéaires.</summary>
+    // Réseau séquentiel
     public sealed class SequentialModel : IPolicyModel
     {
         readonly ILayer[] layers;
@@ -417,7 +397,6 @@ namespace IAFoot.Learning
             return new SequentialModel(layers, inputSize);
         }
 
-        /// <summary>Raccourci {"type":"linear","weight":..,"bias":..} : une seule couche dense.</summary>
         public static IPolicyModel BuildLinear(Dictionary<string, object> spec, ModelBuildContext context)
         {
             var dense = (DenseLayer)DenseLayer.Build(spec, context);
@@ -450,12 +429,7 @@ namespace IAFoot.Learning
         }
     }
 
-    // ---------------------------------------------------------------------- Arbre de décision
-
-    /// <summary>
-    /// Arbre de décision binaire au format scikit-learn : à chaque nœud interne, on va à gauche si
-    /// x[feature] &lt;= threshold, sinon à droite. Une feuille (left = -1) renvoie sa ligne de 'value'.
-    /// </summary>
+    // Arbres et constantes
     public sealed class DecisionTreeModel : IPolicyModel
     {
         readonly int[] feature;
@@ -519,12 +493,6 @@ namespace IAFoot.Learning
         public string Describe() => $"decision_tree({feature.Length} nœuds → {OutputSize})";
     }
 
-    // ---------------------------------------------------------------------- Ensemble
-
-    /// <summary>
-    /// Combine plusieurs modèles de n'importe quel type : moyenne (forêt aléatoire, bagging)
-    /// ou somme pondérée + biais (gradient boosting).
-    /// </summary>
     public sealed class EnsembleModel : IPolicyModel
     {
         readonly IPolicyModel[] models;
@@ -596,9 +564,6 @@ namespace IAFoot.Learning
         public string Describe() => $"ensemble({models.Length} × {models[0].Describe()})";
     }
 
-    // ---------------------------------------------------------------------- Divers
-
-    /// <summary>Renvoie toujours la même sortie (tests, politique par défaut).</summary>
     public sealed class ConstantModel : IPolicyModel
     {
         readonly float[] value;
@@ -617,7 +582,6 @@ namespace IAFoot.Learning
         public string Describe() => $"constant({value.Length})";
     }
 
-    /// <summary>Applique (x - mean) / std aux observations avant de les passer au modèle.</summary>
     public sealed class NormalizedModel : IPolicyModel
     {
         readonly IPolicyModel inner;

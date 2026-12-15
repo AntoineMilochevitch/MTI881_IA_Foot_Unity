@@ -3,15 +3,7 @@ using UnityEngine;
 
 namespace IAFoot.Learning
 {
-    /// <summary>
-    /// Cerveau "IA" d'un joueur : à chaque décision il observe le terrain, demande une action à la politique
-    /// de son comportement (fournie par Python via le <see cref="TrainingBridge"/>), l'applique au
-    /// <see cref="PlayerController"/> et enregistre la transition (observation, action, récompense, suite).
-    ///
-    /// Un épisode = une manche : il commence au coup d'envoi et se termine sur un but ("terminated"),
-    /// ou est coupé par la limite de pas, une remise en jeu ou la fin du match ("truncated").
-    /// Tant qu'aucun modèle n'a été reçu, l'agent explore au hasard (modèle version 0).
-    /// </summary>
+    // Agent IA
     [DefaultExecutionOrder(-10)]
     [RequireComponent(typeof(PlayerController))]
     public class FootAgent : MonoBehaviour
@@ -59,7 +51,7 @@ namespace IAFoot.Learning
 
         public int AgentId { get; private set; } = -1;
         public string TeamName => player ? player.Team.ToString() : string.Empty;
-        /// <summary>Nom de l'arène du joueur (plusieurs arènes en entraînement parallèle).</summary>
+
         public string ArenaName => player && player.Match ? player.Match.name : string.Empty;
         public bool EpisodeActive => episodeActive;
         public float EpisodeReturn => episodeReturn;
@@ -90,9 +82,9 @@ namespace IAFoot.Learning
 
         void Awake() => player = GetComponent<PlayerController>();
 
+        // Configuration
         void OnEnable()
         {
-            // Inscription à la première activation seulement (Awake tourne même sur un composant désactivé).
             if (channel != null)
                 return;
 
@@ -142,14 +134,12 @@ namespace IAFoot.Learning
                 subscribedBall.Touched += OnBallTouched;
             }
 
-            // Le match peut déjà être lancé (le MatchManager démarre avant les agents).
             if (match.State == MatchState.Playing)
                 BeginEpisode();
         }
 
         void OnDisable()
         {
-            // À la fermeture de la scène, le match peut déjà être détruit : on ne clôt proprement que s'il existe encore.
             if (episodeActive && match && bridge)
                 EndEpisode(false, "disabled");
             episodeActive = false;
@@ -172,8 +162,7 @@ namespace IAFoot.Learning
                 bridge.UnregisterAgent(this, channel);
         }
 
-        // ------------------------------------------------------------------ Événements du match
-
+        // Événements du match
         void OnPlayStarted()
         {
             if (isActiveAndEnabled)
@@ -205,8 +194,7 @@ namespace IAFoot.Learning
                 pendingReward += rewards.tackleHit;
         }
 
-        // ------------------------------------------------------------------ Boucle de décision
-
+        // Décisions
         void FixedUpdate()
         {
             if (!episodeActive)
@@ -228,7 +216,7 @@ namespace IAFoot.Learning
                 if (timedOut)
                 {
                     FinishEpisode("timeout");
-                    match.RestartRound(); // coupe aussi l'épisode des autres agents de l'arène (RoundEnding)
+                    match.RestartRound();
                     return;
                 }
             }
@@ -264,8 +252,7 @@ namespace IAFoot.Learning
             }
         }
 
-        // ------------------------------------------------------------------ Épisodes
-
+        // Épisodes
         void BeginEpisode()
         {
             episodeActive = true;
@@ -299,7 +286,6 @@ namespace IAFoot.Learning
             player.SetMoveInput(Vector3.zero);
         }
 
-        /// <summary>Clôt la transition ouverte à la décision précédente ; `observation` contient l'observation suivante.</summary>
         void RecordTransition(bool terminated, bool truncated)
         {
             if (recordExperience)

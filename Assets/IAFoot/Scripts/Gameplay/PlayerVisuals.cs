@@ -3,10 +3,7 @@ using UnityEngine;
 
 namespace IAFoot
 {
-    /// <summary>
-    /// Animations procédurales du modèle (squash &amp; stretch, inclinaisons) et marqueur d'équipe au sol.
-    /// Seul le visuel bouge : la physique reste sur la racine du joueur.
-    /// </summary>
+    // Animations du joueur
     [RequireComponent(typeof(PlayerController))]
     public class PlayerVisuals : MonoBehaviour
     {
@@ -63,6 +60,7 @@ namespace IAFoot
         MaterialPropertyBlock markerBlock;
         Color appliedMarkerColor = Color.clear;
 
+        // Initialisation
         void Awake()
         {
             player = GetComponent<PlayerController>();
@@ -87,6 +85,7 @@ namespace IAFoot
             kickPower = power;
         }
 
+        // Animation par image
         void LateUpdate()
         {
             float dt = Time.deltaTime;
@@ -97,7 +96,6 @@ namespace IAFoot
 
             if (player.IsCharging)
             {
-                // Le joueur se ramasse et se penche en arrière : on "arme" la frappe.
                 float c = player.ChargeAmount;
                 scale = new Vector3(1f + chargeSquash * c * 0.5f, 1f - chargeSquash * c, 1f + chargeSquash * c * 0.5f);
                 euler.x -= chargeLeanBack * c;
@@ -107,7 +105,6 @@ namespace IAFoot
 
             if (kickTimer >= 0f)
             {
-                // Détente : étirement vertical et bascule vers l'avant.
                 float k = Mathf.Sin(kickTimer / kickDuration * Mathf.PI);
                 float strength = 0.5f + 0.5f * kickPower;
                 euler.x += kickLeanForward * k * strength;
@@ -165,6 +162,7 @@ namespace IAFoot
             return root;
         }
 
+        // Marqueur d'équipe
         void CreateMarker()
         {
             GameObject disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
