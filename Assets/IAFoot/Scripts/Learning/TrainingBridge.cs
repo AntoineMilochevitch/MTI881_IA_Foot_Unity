@@ -5,9 +5,7 @@ using UnityEngine;
 
 namespace IAFoot.Learning
 {
-    /// <summary>
-    /// Groupe d'agents qui partagent le même modèle et le même enregistrement (équivalent d'un "behavior" ML-Agents).
-    /// </summary>
+    // Comportement partagé
     public sealed class BehaviorChannel
     {
         public readonly string Name;
@@ -33,13 +31,10 @@ namespace IAFoot.Learning
             Policy = Policy.CreateRandom(actions);
         }
 
-        /// <summary>Politique courante. Remplacée à chaud quand Python envoie un nouveau modèle.</summary>
         public Policy Policy { get; internal set; }
 
-        /// <summary>Nombre de transitions en attente dans le batch en cours de remplissage.</summary>
         public int PendingTransitions => Buffer.Count;
 
-        /// <summary>Récompense totale moyenne des derniers épisodes terminés (0 s'il n'y en a aucun).</summary>
         public float AverageRecentReturn
         {
             get
@@ -54,13 +49,7 @@ namespace IAFoot.Learning
         }
     }
 
-    /// <summary>
-    /// Pont entre Unity et le back-end Python (un seul par scène, partagé par toutes les arènes,
-    /// y compris les copies créées par l'<see cref="IAFoot.ArenaReplicator"/>) :
-    /// - regroupe les transitions des agents et envoie un message "batch" dès que le seuil est atteint ;
-    /// - reçoit les modèles ("set_model") et les installe immédiatement sur les agents concernés ;
-    /// - reçoit les réglages ("set_config") : vitesse de simulation, taille de batch.
-    /// </summary>
+    // Pont Unity-Python
     [DefaultExecutionOrder(-40)]
     public class TrainingBridge : MonoBehaviour
     {
@@ -113,7 +102,6 @@ namespace IAFoot.Learning
         int droppedBatches;
         float previousTimeScale = 1f;
 
-        // Anti-flood : horodatages en temps réel (insensibles à Time.timeScale) et compteurs d'événements passés sous silence.
         float nextStatusTime;
         int lastStatusFingerprint = -1;
         float lastBatchLogTime = float.NegativeInfinity;
@@ -187,9 +175,7 @@ namespace IAFoot.Learning
             LogStatus();
         }
 
-        // ------------------------------------------------------------------ Debug
-
-        /// <summary>Une ligne d'état par comportement, au plus toutes les `statusLogInterval` secondes, et seulement si quelque chose a changé.</summary>
+        // Journal
         void LogStatus()
         {
             if (!verboseLogs || statusLogInterval <= 0f || Time.unscaledTime < nextStatusTime)
@@ -238,7 +224,6 @@ namespace IAFoot.Learning
             GUI.Box(new Rect(10f, Screen.height - size.y - 10f, size.x + 12f, size.y + 4f), content, overlayStyle);
         }
 
-        /// <summary>Message d'envoi de batch, limité à un par `minEventLogGap` : les envois intermédiaires sont résumés.</summary>
         void LogBatchSent(BehaviorChannel channel, int batchId, int count, int frameBytes)
         {
             if (!verboseLogs)
@@ -265,7 +250,6 @@ namespace IAFoot.Learning
             silentTransitions = 0;
         }
 
-        /// <summary>Message de réception de modèle, avec la même limitation que les envois de batch.</summary>
         void LogModelInstalled(BehaviorChannel channel, Policy policy, int parameterCount)
         {
             if (!verboseLogs)
@@ -288,6 +272,7 @@ namespace IAFoot.Learning
         static string FormatSize(int bytes) =>
             bytes < 1024 ? $"{bytes} o" : bytes < 1024 * 1024 ? $"{bytes / 1024f:0.0} Ko" : $"{bytes / (1024f * 1024f):0.00} Mo";
 
+        // Connexion et modèles
         public void Connect()
         {
             if (client != null)
@@ -296,9 +281,6 @@ namespace IAFoot.Learning
             client.Start();
         }
 
-        // ------------------------------------------------------------------ API pour les agents
-
-        /// <summary>Inscrit un agent dans son groupe. Retourne son identifiant, ou -1 si ses specs ne collent pas au groupe.</summary>
         public int RegisterAgent(FootAgent agent, string behaviorName, int observationSize, List<string> observationNames,
             ActionSpec actions, int decisionPeriod, out BehaviorChannel channel)
         {
@@ -349,8 +331,7 @@ namespace IAFoot.Learning
                 channel.RecentReturns.Dequeue();
         }
 
-        // ------------------------------------------------------------------ Unity -> Python
-
+        // Envoi vers Python
         void Flush(BehaviorChannel channel)
         {
             if (channel.Buffer.Count == 0)
@@ -366,7 +347,6 @@ namespace IAFoot.Learning
                 return;
             }
 
-            // Pas de back-end : on jette le batch pour ne pas accumuler indéfiniment en mémoire.
             droppedBatches++;
             if (droppedBatches == 1 || droppedBatches % 20 == 0)
                 Debug.LogWarning($"[IA Foot] Back-end Python non connecté : {droppedBatches} batch(s) ignoré(s).", this);
@@ -437,8 +417,7 @@ namespace IAFoot.Learning
             return hello;
         }
 
-        // ------------------------------------------------------------------ Python -> Unity
-
+        // Réception de Python
         void Handle(Message message)
         {
             switch (message.Type)
@@ -455,7 +434,6 @@ namespace IAFoot.Learning
             }
         }
 
-        /// <summary>Construit le modèle décrit par le message et l'installe sur les agents du comportement visé ("*" = tous).</summary>
         void ApplyModel(Message message, bool reply)
         {
             string target = message.Header.GetString("behavior", "*");
@@ -472,7 +450,6 @@ namespace IAFoot.Learning
                     if (target != "*" && target != channel.Name)
                         continue;
 
-                    // Tout est construit et vérifié avant d'être installé : un modèle invalide ne casse pas l'ancien.
                     Policy policy = Policy.FromMessage(message, channel.Actions, channel.ObservationSize);
                     policy.Verify(message, channel.ObservationSize);
                     policies.Add(new KeyValuePair<BehaviorChannel, Policy>(channel, policy));
@@ -485,7 +462,6 @@ namespace IAFoot.Learning
                 foreach (Tensor tensor in message.Tensors.Values)
                     parameterCount += tensor.Count;
 
-                // Les agents lisent la politique de leur comportement à chaque décision : le changement est immédiat.
                 foreach (KeyValuePair<BehaviorChannel, Policy> pair in policies)
                 {
                     pair.Key.Policy = pair.Value;

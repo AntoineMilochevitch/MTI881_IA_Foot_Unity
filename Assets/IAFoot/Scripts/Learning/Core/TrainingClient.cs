@@ -5,11 +5,7 @@ using System.Threading;
 
 namespace IAFoot.Learning
 {
-    /// <summary>
-    /// Connexion TCP vers le back-end Python, gérée dans des threads d'arrière-plan pour ne jamais bloquer le jeu.
-    /// Se reconnecte toute seule si le serveur n'est pas encore lancé ou redémarre.
-    /// Les messages reçus et les journaux sont déposés dans des files à vider depuis le thread principal.
-    /// </summary>
+    // Client TCP
     public sealed class TrainingClient : IDisposable
     {
         public readonly ConcurrentQueue<Message> Incoming = new ConcurrentQueue<Message>();
@@ -37,7 +33,6 @@ namespace IAFoot.Learning
 
         public bool IsConnected => connected;
 
-        /// <summary>Augmente de 1 à chaque (re)connexion : permet de savoir qu'il faut renvoyer le "hello".</summary>
         public int ConnectionCount => Volatile.Read(ref connectionCount);
 
         public void Start()
@@ -48,10 +43,9 @@ namespace IAFoot.Learning
             thread.Start();
         }
 
-        /// <summary>Met un message en file d'envoi. Retourne faux (message ignoré) si la connexion est coupée.</summary>
+        // Envoi
         public bool Send(Message message) => Send(message, out _);
 
-        /// <param name="frameBytes">Taille de la trame envoyée, en octets (0 si le message est ignoré).</param>
         public bool Send(Message message, out int frameBytes)
         {
             frameBytes = 0;
@@ -65,7 +59,6 @@ namespace IAFoot.Learning
 
         public void Dispose()
         {
-            // Laisse une courte chance aux derniers messages (ex : dernier batch) de partir.
             for (int i = 0; i < 20 && connected && outgoing.Count > 0; i++)
                 Thread.Sleep(25);
 
@@ -76,6 +69,7 @@ namespace IAFoot.Learning
             thread = null;
         }
 
+        // Connexion et réception
         void Run()
         {
             while (!stopping)
@@ -89,7 +83,7 @@ namespace IAFoot.Learning
                         current = client;
                     client.Connect(host, port);
 
-                    while (outgoing.TryTake(out _)) { } // restes d'une connexion précédente
+                    while (outgoing.TryTake(out _)) { }
                     NetworkStream stream = client.GetStream();
                     Interlocked.Increment(ref connectionCount);
                     connected = true;
@@ -118,7 +112,7 @@ namespace IAFoot.Learning
                 finally
                 {
                     connected = false;
-                    try { client?.Close(); } catch { /* déjà fermé */ }
+                    try { client?.Close(); } catch {  }
                     lock (gate)
                         current = null;
                     writer?.Join(1000);
@@ -129,6 +123,7 @@ namespace IAFoot.Learning
             }
         }
 
+        // Écriture
         void WriteLoop(NetworkStream stream, TcpClient client)
         {
             try
@@ -141,8 +136,7 @@ namespace IAFoot.Learning
             }
             catch (Exception)
             {
-                // La boucle de lecture détectera la coupure et relancera la connexion.
-                try { client.Close(); } catch { /* déjà fermé */ }
+                try { client.Close(); } catch {  }
             }
         }
     }

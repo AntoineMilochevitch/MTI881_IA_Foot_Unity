@@ -11,15 +11,7 @@ using Object = UnityEngine.Object;
 
 namespace IAFoot.Editor
 {
-    /// <summary>
-    /// Vérifie en Play réel la duplication des arènes : N matchs indépendants et sans chevauchement,
-    /// un seul canal d'enregistrement qui reçoit les transitions de toutes les arènes, et un modèle
-    /// installé d'un coup sur les agents de toutes les arènes.
-    ///
-    /// Sans Python : le modèle est installé par réflexion sur le canal partagé.
-    /// Avec IAFOOT_CHECK_PYTHON=1 et `python train.py --resend-every 2` lancé : vrais batchs et vrais modèles.
-    /// Unity.exe -batchmode -nographics -projectPath . -executeMethod IAFoot.Editor.ArenaReplicatorChecks.RunPlayModeBatch
-    /// </summary>
+    // Tests des arènes parallèles
     [InitializeOnLoad]
     public static class ArenaReplicatorChecks
     {
@@ -69,7 +61,7 @@ namespace IAFoot.Editor
                 var bridge = new GameObject("TrainingBridge").AddComponent<TrainingBridge>();
                 var settings = new SerializedObject(bridge);
                 settings.FindProperty("connectOnStart").boolValue = WithPython;
-                // Plusieurs décisions par batch, pour que le batch en cours contienne toujours des transitions à inspecter.
+
                 settings.FindProperty("batchSize").intValue = WithPython ? Mathf.Max(64, ArenaCount * PlayersPerArena * 4) : 100000;
                 settings.FindProperty("showOverlay").boolValue = false;
                 settings.FindProperty("verboseLogs").boolValue = WithPython;
@@ -85,6 +77,7 @@ namespace IAFoot.Editor
             catch (Exception error) { Finish(error); }
         }
 
+        // Grille des arènes
         static void CheckGridMath()
         {
             Require(ArenaReplicator.AutoColumns(1) == 1 && ArenaReplicator.AutoColumns(4) == 2
@@ -95,7 +88,6 @@ namespace IAFoot.Editor
             Require(ArenaReplicator.GridOffset(4, 3, step) == new Vector3(6f, 0f, 5f), "GridOffset 4");
         }
 
-        /// <summary>Arène minimale : sol, ballon, deux joueurs pilotés par un FootAgent.</summary>
         static GameObject BuildArena()
         {
             var root = new GameObject("CheckArena");
@@ -138,6 +130,7 @@ namespace IAFoot.Editor
             return obj;
         }
 
+        // Test en jeu
         static void CheckPlayMode()
         {
             try
@@ -159,7 +152,6 @@ namespace IAFoot.Editor
                         ChannelPolicy.SetValue(channel, VersionedPolicy(channel, 42));
                 }
 
-                // Le batch en cours doit mélanger les transitions de toutes les arènes.
                 var ids = new HashSet<int>((IList<int>)BufferAgentIds.GetValue(ChannelBuffer.GetValue(channel)));
                 int arenasInBatch = agents.Where(a => ids.Contains(a.AgentId)).Select(a => a.ArenaName).Distinct().Count();
                 maxArenasInOneBatch = Mathf.Max(maxArenasInOneBatch, arenasInBatch);
@@ -232,6 +224,7 @@ namespace IAFoot.Editor
             return new Policy(version, random.Model, random.Decoder);
         }
 
+        // Résultat du test
         static void Require(bool condition, string message)
         {
             if (!condition) throw new InvalidOperationException(message);
