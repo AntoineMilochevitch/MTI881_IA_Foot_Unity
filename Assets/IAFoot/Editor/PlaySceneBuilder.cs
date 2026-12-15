@@ -7,14 +7,7 @@ using UnityEngine;
 
 namespace IAFoot.EditorTools
 {
-    /// <summary>
-    /// Scènes « Jouer contre l'IA » : une par mode (1v1, 2v2, 3v3), construites à partir de la scène d'entraînement.
-    /// Une seule arène, vitesse normale, IA chargée depuis Assets/IAFoot/Models/IA_{n}v{n}.bytes (sans Python),
-    /// le premier joueur bleu au clavier, tous les autres joueurs à l'IA. Le cerveau de chaque joueur se change
-    /// dans son composant PlayerControl.
-    ///
-    /// Modèles : python -m football_rl.export_unity --checkpoint ... --out ../Assets/IAFoot/Models/IA_1v1.bytes
-    /// </summary>
+    // Scènes humain contre IA
     public static class PlaySceneBuilder
     {
         const string SourceScene = "Assets/Lightning Poly/Football Essentials 3D/Demo Scene/Demo Scene.unity";
@@ -24,6 +17,7 @@ namespace IAFoot.EditorTools
         public static string ScenePath(int size) => $"{ScenesFolder}/Jouer_{size}v{size}.unity";
         public static string ModelPath(int size) => $"{ModelsFolder}/IA_{size}v{size}.bytes";
 
+        // Menus
         [MenuItem("IA Foot/Jouer contre l'IA/Créer les scènes (modes qui ont un modèle)")]
         static void BuildFromMenu()
         {
@@ -59,7 +53,6 @@ namespace IAFoot.EditorTools
                 EditorSceneManager.OpenScene(ScenePath(size));
         }
 
-        /// <summary>Ligne de commande : Unity -batchmode -projectPath . -executeMethod IAFoot.EditorTools.PlaySceneBuilder.BuildAll -quit</summary>
         public static void BuildAll()
         {
             List<string> built = BuildScenes();
@@ -86,11 +79,11 @@ namespace IAFoot.EditorTools
             return built;
         }
 
+        // Construction d'une scène
         static void Build(int size, TextAsset model)
         {
             var scene = EditorSceneManager.OpenScene(SourceScene, OpenSceneMode.Single);
 
-            // Une seule arène : pas de copies pour l'entraînement parallèle.
             foreach (ArenaReplicator replicator in Object.FindObjectsByType<ArenaReplicator>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (replicator.GetComponents<Component>().Length <= 2)
@@ -102,7 +95,6 @@ namespace IAFoot.EditorTools
             MatchManager[] matches = Object.FindObjectsByType<MatchManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             foreach (MatchManager match in matches)
             {
-                // La scène de jeu ne suit plus le prefab de l'arène d'entraînement (joueurs ajoutés, cerveaux, noms).
                 GameObject root = PrefabUtility.GetOutermostPrefabInstanceRoot(match.gameObject);
                 if (root)
                     PrefabUtility.UnpackPrefabInstance(root, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
@@ -137,6 +129,7 @@ namespace IAFoot.EditorTools
             Debug.Log($"[IA Foot] Scène {ScenePath(size)} créée : {size}v{size}, modèle {model.name}.");
         }
 
+        // Équipes et joueurs
         static void SetupTeams(MatchManager match, int size)
         {
             foreach (TeamSetup team in match.teams)
@@ -145,7 +138,7 @@ namespace IAFoot.EditorTools
                 PlayerController template = team.players.Count > 0 ? team.players[0] : null;
                 if (!template)
                     continue;
-                // Le mode visé : on complète avec des copies du premier joueur, ou on retire les joueurs en trop.
+
                 for (int i = team.players.Count; i < size; i++)
                 {
                     GameObject copy = Object.Instantiate(template.gameObject, template.transform.parent);
@@ -182,8 +175,6 @@ namespace IAFoot.EditorTools
             if (!agent)
                 agent = go.AddComponent<FootAgent>();
 
-            // Même format que pendant l'entraînement (2 coéquipiers + 3 adversaires, emplacements vides à 0),
-            // pas d'enregistrement, pas de remise en jeu forcée au bout de 60 s.
             var settings = new SerializedObject(agent);
             settings.FindProperty("behaviorName").stringValue = "Foot";
             settings.FindProperty("recordExperience").boolValue = false;
@@ -196,18 +187,19 @@ namespace IAFoot.EditorTools
             PlayerControl brain = go.GetComponent<PlayerControl>();
             if (!brain)
                 brain = go.AddComponent<PlayerControl>();
-            brain.Apply(control);   // cerveaux cohérents dès l'éditeur ; réappliqué au lancement
+            brain.Apply(control);
             EditorUtility.SetDirty(brain);
             EditorUtility.SetDirty(agent);
             EditorUtility.SetDirty(go);
         }
 
+        // Caméra
         static void SetupCamera(MatchManager arena)
         {
             Camera camera = Camera.main;
             if (!camera || !arena)
                 return;
-            // Vue fixe de tout le terrain (celle des vidéos) : la caméra du pack suit un joueur et coupe le terrain.
+
             foreach (MonoBehaviour behaviour in camera.GetComponents<MonoBehaviour>())
             {
                 if (behaviour.GetType().Name == "CameraMovement")

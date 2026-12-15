@@ -7,10 +7,9 @@ using UnityEngine.UI;
 
 namespace IAFoot.Game
 {
-    /// <summary>Pause (Échap ou Start) et écran de fin de match. Le score et le chrono sont affichés par ScoreboardUI.</summary>
+    // Écrans du match
     public class MatchScreen : MonoBehaviour
     {
-        /// <summary>Temps laissé au message « Victoire des ... » avant l'écran de fin.</summary>
         public const float EndScreenDelay = 2f;
 
         [SerializeField] MatchLauncher launcher;
@@ -23,7 +22,6 @@ namespace IAFoot.Game
         bool matchOver;
         float endScreenTimer;
 
-        /// <summary>Configuration par l'outil éditeur.</summary>
         public void Configure(MatchLauncher matchLauncher, GameUITheme uiTheme)
         {
             launcher = matchLauncher;
@@ -40,7 +38,6 @@ namespace IAFoot.Game
             pause.AddBinding("<Gamepad>/start");
             pause.Enable();
 
-            // La souris sert à viser : elle ne doit pas sortir de la fenêtre pendant le match.
             Cursor.lockState = CursorLockMode.Confined;
         }
 
@@ -54,6 +51,7 @@ namespace IAFoot.Game
             Cursor.lockState = CursorLockMode.None;
         }
 
+        // Pause
         void Update()
         {
             if (current)
@@ -75,6 +73,7 @@ namespace IAFoot.Game
             }
         }
 
+        // Fin du match
         void OnMatchEnded(TeamId? winner)
         {
             matchOver = true;
@@ -105,6 +104,7 @@ namespace IAFoot.Game
             Show(title, color, $"Toi {blue} - {red} {opponent}", ("Rejouer", Restart), ("Menu principal", BackToMenu));
         }
 
+        // Construction de l'écran
         void Show(string title, Color titleColor, string subtitle, params (string label, Action action)[] choices)
         {
             if (current)
@@ -145,6 +145,7 @@ namespace IAFoot.Game
             GameUI.Select(firstButton);
         }
 
+        // Navigation
         static void Restart() => SceneManager.LoadScene(MatchSettings.MatchScene);
 
         static void BackToMenu() => SceneManager.LoadScene(MatchSettings.MenuScene);

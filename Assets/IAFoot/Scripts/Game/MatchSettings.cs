@@ -1,6 +1,6 @@
 namespace IAFoot.Game
 {
-    /// <summary>Choix du menu. Statiques : ils passent de la scène du menu à celle du match, et restent pour « Rejouer ».</summary>
+    // Choix du menu
     public static class MatchSettings
     {
         public const string MenuScene = "Menu";
@@ -9,13 +9,14 @@ namespace IAFoot.Game
 
         public static readonly int[] DurationsInMinutes = { 1, 2, 3, 5 };
 
+        // Valeurs par défaut
         public static int TeamSize = 1;
         public static int DurationInMinutes = 3;
         public static string Opponent;
-        /// <summary>IA des coéquipiers : seules les TeamSize - 1 premières cases servent.</summary>
+
         public static readonly string[] Teammates = new string[MaxTeamSize - 1];
 
-        /// <summary>Remplace les choix vides ou indisponibles dans ce mode par la première IA disponible.</summary>
+        // Validation
         public static void Validate(AICatalog catalog)
         {
             Opponent = Validated(catalog, Opponent);

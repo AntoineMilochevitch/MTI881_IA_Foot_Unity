@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace IAFoot.Game
 {
-    /// <summary>Une IA proposée dans le menu, avec un modèle par mode (fichiers .bytes exportés depuis Python).</summary>
+    // Une IA du menu
     [Serializable]
     public class AIEntry
     {
@@ -23,11 +23,13 @@ namespace IAFoot.Game
         public TextAsset model2v2;
         public TextAsset model3v3;
 
+        // Format d'observation
         [Header("Observations attendues par ces modèles (celles de leur entraînement)")]
         public ObservationFormat observationFormat = ObservationFormat.Full;
         [Min(0)] public int teammateSlots = 2;
         [Min(0)] public int opponentSlots = 3;
 
+        // Disponibilité par mode
         public bool IsShown(int teamSize) => teamSize == 1 ? show1v1 : teamSize == 2 ? show2v2 : show3v3;
 
         public TextAsset ModelFor(int teamSize) => teamSize == 1 ? model1v1 : teamSize == 2 ? model2v2 : model3v3;
@@ -35,11 +37,7 @@ namespace IAFoot.Game
         public bool IsAvailable(int teamSize) => IsShown(teamSize) && ModelFor(teamSize);
     }
 
-    /// <summary>
-    /// Liste des IA du jeu. Pour rendre une IA disponible, y glisser ses modèles et régler le format d'observation de
-    /// leur entraînement : 78 valeurs pour le DQN (Full, 2 et 3 places), 46 pour PPO et MAPPO (Compact, 1 et 2 places).
-    /// Un modèle qui ne correspond pas à ce réglage est refusé au lancement du match, avec une erreur dans la console.
-    /// </summary>
+    // Catalogue
     [CreateAssetMenu(menuName = "IA Foot/Catalogue d'IA", fileName = "AICatalog")]
     public class AICatalog : ScriptableObject
     {

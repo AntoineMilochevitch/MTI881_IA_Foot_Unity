@@ -3,10 +3,7 @@ using UnityEngine;
 
 namespace IAFoot.Game
 {
-    /// <summary>
-    /// Repères du joueur humain, pour le reconnaître parmi ses coéquipiers : une pointe flottante au-dessus de la tête
-    /// et une flèche au sol dans la direction du regard (celle du tir).
-    /// </summary>
+    // Repère du joueur
     public class HumanIndicator : MonoBehaviour
     {
         const float HeadHeight = 0.45f;
@@ -19,7 +16,7 @@ namespace IAFoot.Game
 
         public void Configure(Material indicatorMaterial) => material = indicatorMaterial;
 
-        // Start et non Awake : PlayerVisuals déplace en Awake les enfants déjà présents sous son modèle animé.
+        // Création
         void Start()
         {
             pointerMesh = BuildPointer(0.065f, 0.12f);
@@ -29,6 +26,7 @@ namespace IAFoot.Game
             CreatePart("AimArrow", arrowMesh).localPosition = new Vector3(0f, 0.008f, 0f);
         }
 
+        // Suivi
         void Update()
         {
             pointer.localPosition = Vector3.up * (HeadHeight + Mathf.Sin(Time.time * 4f) * BobAmplitude);
@@ -53,7 +51,6 @@ namespace IAFoot.Game
             return part.transform;
         }
 
-        /// <summary>Pyramide à 4 faces, pointe vers le bas.</summary>
         static Mesh BuildPointer(float halfWidth, float height)
         {
             Vector3 tip = Vector3.zero;
@@ -69,7 +66,6 @@ namespace IAFoot.Game
             return BuildMesh("Pointer", vertices);
         }
 
-        /// <summary>Flèche plate devant le joueur (+Z = regard).</summary>
         static Mesh BuildArrow() => BuildMesh("AimArrow", new List<Vector3>
         {
             new Vector3(-0.08f, 0f, 0.18f), new Vector3(0f, 0f, 0.33f), new Vector3(0.08f, 0f, 0.18f),

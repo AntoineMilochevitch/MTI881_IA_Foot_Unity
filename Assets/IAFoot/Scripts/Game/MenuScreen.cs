@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 namespace IAFoot.Game
 {
-    /// <summary>Menu principal : mode, adversaire, coéquipiers (2v2 et 3v3) et durée, puis lancement du match.</summary>
+    // Menu principal
     public class MenuScreen : MonoBehaviour
     {
         const float RowHeight = 78f;
@@ -35,13 +35,13 @@ namespace IAFoot.Game
         Button quitButton;
         readonly Dictionary<string, Button> buttons = new Dictionary<string, Button>();
 
-        /// <summary>Configuration par l'outil éditeur.</summary>
         public void Configure(AICatalog aiCatalog, GameUITheme uiTheme)
         {
             catalog = aiCatalog;
             theme = uiTheme;
         }
 
+        // Création
         void Start()
         {
             Time.timeScale = 1f;
@@ -79,16 +79,14 @@ namespace IAFoot.Game
 
         void Update() => GameUI.KeepSelection(playButton);
 
-        // ------------------------------------------------------------------ Choix
-
-        /// <summary>Reconstruit les lignes (les IA proposées dépendent du mode) et garde la sélection sur `focus`.</summary>
+        // Lignes du menu
         void Refresh(string focus)
         {
             MatchSettings.Validate(catalog);
             for (int i = rows.childCount - 1; i >= 0; i--)
             {
                 GameObject old = rows.GetChild(i).gameObject;
-                old.SetActive(false); // Destroy attend la fin de l'image : sans cela, la navigation trouverait l'ancien bouton
+                old.SetActive(false);
                 Destroy(old);
             }
             buttons.Clear();
@@ -174,6 +172,7 @@ namespace IAFoot.Game
             return row;
         }
 
+        // Boutons
         static void Play() => SceneManager.LoadScene(MatchSettings.MatchScene);
 
         static void Quit()
@@ -190,7 +189,7 @@ namespace IAFoot.Game
             public readonly string Key;
             public readonly string Label;
             public readonly bool Selected;
-            /// <summary>Null : choix affiché mais indisponible.</summary>
+
             public readonly Action Apply;
 
             public Choice(string key, string label, bool selected, Action apply)

@@ -10,22 +10,20 @@ using UnityEngine;
 
 namespace IAFoot.EditorTools
 {
-    /// <summary>
-    /// Compile le programme d'entraînement sans affichage (<see cref="LeagueRunner"/>) dans Builds/IA_Foot_Train.
-    /// Sa scène reprend l'arène du jeu (scène Match) : même terrain, mêmes joueurs, mêmes apparitions.
-    /// </summary>
+    // Programme d'entraînement
     public static class TrainingPlayerBuilder
     {
         const string MatchScene = "Assets/IAFoot/Scenes/" + MatchSettings.MatchScene + ".unity";
         const string TrainingScene = "Assets/IAFoot/Scenes/Training.unity";
         const string ExePath = "Builds/IA_Foot_Train/IA_Foot_Train.exe";
 
+        // Menu et batch
         [MenuItem("IA Foot/Entraînement/Compiler le programme d'entraînement (.exe)")]
         public static void Build() => BuildAll();
 
-        /// <summary>Appelable en batch : -executeMethod IAFoot.EditorTools.TrainingPlayerBuilder.BuildBatch</summary>
         public static void BuildBatch() => EditorApplication.Exit(BuildAll() ? 0 : 1);
 
+        // Compilation IL2CPP
         static bool BuildAll()
         {
             BuildScene();
@@ -34,7 +32,6 @@ namespace IAFoot.EditorTools
             BuildReport report;
             try
             {
-                // IL2CPP : les réseaux sont calculés en C#, bien plus vite qu'avec Mono. Réglage rétabli ensuite (jeu en Mono).
                 PlayerSettings.SetScriptingBackend(target, ScriptingImplementation.IL2CPP);
                 report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                 {
@@ -58,6 +55,7 @@ namespace IAFoot.EditorTools
             return ok;
         }
 
+        // Scène d'entraînement
         static void BuildScene()
         {
             var scene = EditorSceneManager.OpenScene(MatchScene, OpenSceneMode.Single);
@@ -73,7 +71,7 @@ namespace IAFoot.EditorTools
             arena.gameObject.name = "Arena (modèle)";
             bridge.gameObject.name = "TrainingBridge";
             var settings = new SerializedObject(bridge);
-            settings.FindProperty("connectOnStart").boolValue = false; // LeagueRunner choisit le port
+            settings.FindProperty("connectOnStart").boolValue = false;
             settings.FindProperty("statusLogInterval").floatValue = 60f;
             settings.FindProperty("minEventLogGap").floatValue = 60f;
             settings.ApplyModifiedPropertiesWithoutUndo();

@@ -3,11 +3,7 @@ using UnityEngine.InputSystem;
 
 namespace IAFoot
 {
-    /// <summary>
-    /// Cerveau "humain" : lit le clavier / la manette (Input System) et pilote un <see cref="PlayerController"/>.
-    /// Joueur 1 : ZQSD/WASD + Espace (tir, maintenir pour charger) + Maj gauche (tacle) + E (saut), ou manette (A / B / Y).
-    /// Joueur 2 : flèches + Ctrl droit ou Pavé 0 (tir) + Maj droit ou Pavé 1 (tacle) + Pavé 2 ou Entrée du pavé (saut).
-    /// </summary>
+    // Joueur humain
     [RequireComponent(typeof(PlayerController))]
     public class HumanPlayerInput : MonoBehaviour
     {
@@ -30,7 +26,6 @@ namespace IAFoot
         InputAction tackle;
         InputAction jump;
 
-        /// <summary>Touches utilisées (à choisir avant l'activation du composant, ex. par <see cref="PlayerControl"/>).</summary>
         public ControlScheme Scheme
         {
             get => scheme;
@@ -39,6 +34,7 @@ namespace IAFoot
 
         void Awake() => player = GetComponent<PlayerController>();
 
+        // Activation
         void OnEnable()
         {
             CreateActions();
@@ -58,6 +54,7 @@ namespace IAFoot
             player.CancelCharge();
         }
 
+        // Lecture des commandes
         void Update()
         {
             player.SetMoveInput(ToWorld(move.ReadValue<Vector2>()));
@@ -81,7 +78,7 @@ namespace IAFoot
             if (cameraRelative && cam)
             {
                 forward = Vector3.ProjectOnPlane(cam.forward, Vector3.up);
-                if (forward.sqrMagnitude < 1e-4f) // caméra à la verticale
+                if (forward.sqrMagnitude < 1e-4f)
                     forward = Vector3.ProjectOnPlane(cam.up, Vector3.up);
                 forward.Normalize();
                 right = Vector3.Cross(Vector3.up, forward);
@@ -90,6 +87,7 @@ namespace IAFoot
             return Vector3.ClampMagnitude(right * input.x + forward * input.y, 1f);
         }
 
+        // Touches
         void CreateActions()
         {
             move = new InputAction("Move", InputActionType.Value, expectedControlType: "Vector2");
@@ -99,7 +97,6 @@ namespace IAFoot
 
             if (scheme == ControlScheme.Player1)
             {
-                // Les chemins <Keyboard>/w etc. désignent des positions physiques : ZQSD sur AZERTY.
                 move.AddCompositeBinding("2DVector")
                     .With("Up", "<Keyboard>/w")
                     .With("Down", "<Keyboard>/s")

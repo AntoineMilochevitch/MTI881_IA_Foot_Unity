@@ -3,15 +3,12 @@ using UnityEngine;
 
 namespace IAFoot
 {
-    /// <summary>
-    /// Choix du cerveau d'un joueur dans les scènes de jeu (menu IA Foot > Jouer contre l'IA) :
-    /// humain au clavier, IA entraînée (<see cref="FootAgent"/>, modèle chargé par le <see cref="TrainingBridge"/>)
-    /// ou bot scripté. Appliqué au lancement, avant l'activation des autres composants du joueur.
-    /// </summary>
+    // Choix du contrôle
     [DefaultExecutionOrder(-100)]
     [RequireComponent(typeof(PlayerController))]
     public class PlayerControl : MonoBehaviour
     {
+        // Modes de contrôle
         public enum Control
         {
             [InspectorName("Humain (ZQSD / WASD + Espace, Maj, E, ou manette)")] HumanPlayer1,
@@ -26,7 +23,7 @@ namespace IAFoot
 
         void Awake() => Apply(control);
 
-        /// <summary>Active le cerveau choisi et désactive les autres (au lancement, ou par les outils de l'éditeur).</summary>
+        // Application
         public void Apply(Control value)
         {
             control = value;

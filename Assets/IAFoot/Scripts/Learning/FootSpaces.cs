@@ -3,10 +3,7 @@ using UnityEngine;
 
 namespace IAFoot.Learning
 {
-    /// <summary>
-    /// Espace d'actions d'un joueur. Toutes les directions sont exprimées dans le repère d'équipe
-    /// (+X = vers le but adverse) pour qu'un même modèle joue indifféremment des deux côtés.
-    /// </summary>
+    // Actions du joueur
     public static class FootActions
     {
         public const int MoveX = 0;
@@ -18,13 +15,13 @@ namespace IAFoot.Learning
         public const int Jump = 6;
 
         public static readonly ActionSpec Spec = new ActionSpec(
-            new ActionDim("move_x", false),      // [-1, 1] : vers le but adverse (+) ou le sien (-)
-            new ActionDim("move_z", false),      // [-1, 1] : latéral
-            new ActionDim("shoot", true),        // bouton : tirer maintenant
-            new ActionDim("shoot_power", false), // [-1, 1] ramené à une intensité [0, 1]
-            new ActionDim("shoot_curve", false), // [-1, 1] : effet latéral
-            new ActionDim("tackle", true),       // bouton
-            new ActionDim("jump", true));        // bouton
+            new ActionDim("move_x", false),
+            new ActionDim("move_z", false),
+            new ActionDim("shoot", true),
+            new ActionDim("shoot_power", false),
+            new ActionDim("shoot_curve", false),
+            new ActionDim("tackle", true),
+            new ActionDim("jump", true));
 
         public static void Apply(float[] action, PlayerController player, MatchManager match)
         {
@@ -40,27 +37,21 @@ namespace IAFoot.Learning
         }
     }
 
-    /// <summary>Ce qu'un agent voit de chaque autre joueur. Un modèle n'accepte que le format de son entraînement.</summary>
+    // Formats d'observation
     public enum ObservationFormat
     {
-        /// <summary>10 valeurs : les 6 du format court, puis l'orientation, le tacle et la frappe possible (DQN).</summary>
         Full,
-        /// <summary>6 valeurs : présence, position, vitesse, étourdi (PPO et MAPPO de la branche main).</summary>
+
         Compact,
     }
 
-    /// <summary>
-    /// Vecteur d'observations d'un joueur, dans le repère d'équipe et normalisé (positions / positionScale,
-    /// vitesses / velocityScale). La taille est fixe : les emplacements de coéquipiers / adversaires absents
-    /// sont remplis de zéros, ce qui permet de passer du 1v1 au 2v2 sans changer de modèle.
-    /// </summary>
+    // Observations
     public static class FootObservation
     {
         const int SelfSize = 15;
         const int BallSize = 9;
         const int GoalSize = 4;
-        // Par autre joueur : présence, position et vitesse relatives, étourdi, orientation (pour anticiper un tir
-        // ou un tacle), tacle en cours, ballon à portée de frappe.
+
         const int OtherSize = 10;
         const int CompactOtherSize = 6;
 
@@ -110,6 +101,7 @@ namespace IAFoot.Learning
             names.Add($"{prefix}_can_kick");
         }
 
+        // Écriture des observations
         public static void Write(float[] obs, PlayerController self, MatchManager match,
             int maxTeammates, int maxOpponents, float positionScale, float velocityScale,
             ObservationFormat format = ObservationFormat.Full)
@@ -166,6 +158,7 @@ namespace IAFoot.Learning
             WriteOthers(obs, k, self, match, false, maxOpponents, position, positionScale, velocityScale, format);
         }
 
+        // Autres joueurs
         static int WriteOthers(float[] obs, int k, PlayerController self, MatchManager match, bool teammates,
             int slots, Vector3 selfPosition, float positionScale, float velocityScale, ObservationFormat format)
         {

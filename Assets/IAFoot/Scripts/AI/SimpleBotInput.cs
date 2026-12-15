@@ -2,14 +2,12 @@ using UnityEngine;
 
 namespace IAFoot
 {
-    /// <summary>
-    /// Cerveau scripté simple : se place derrière le ballon, pousse vers le but adverse, tire quand il est aligné
-    /// et tacle l'adversaire qui a le ballon. Sert d'adversaire de test et de baseline pour évaluer les agents ML.
-    /// </summary>
+    // Bot scripté
     [DefaultExecutionOrder(-10)]
     [RequireComponent(typeof(PlayerController))]
     public class SimpleBotInput : MonoBehaviour
     {
+        // Réglages
         [SerializeField, Range(0f, 1f)] float speedFactor = 0.85f;
         [Tooltip("Temps entre deux décisions (s).")]
         [SerializeField, Min(0f)] float reactionTime = 0.1f;
@@ -31,6 +29,7 @@ namespace IAFoot
 
         void OnDisable() => self.SetMoveInput(Vector3.zero);
 
+        // Cadence de décision
         void FixedUpdate()
         {
             MatchManager match = self.Match;
@@ -48,6 +47,7 @@ namespace IAFoot
             Decide(match, Mathf.Max(reactionTime, Time.fixedDeltaTime));
         }
 
+        // Placement, tir, tacle
         void Decide(MatchManager match, float interval)
         {
             Vector3 me = Flat(self.Position);
@@ -61,7 +61,6 @@ namespace IAFoot
             Vector3 toBall = ball - me;
             Vector3 side = Vector3.Cross(Vector3.up, toGoal);
 
-            // Où aller : contourner le ballon si on est du mauvais côté, sinon se placer derrière puis pousser.
             float ahead = Vector3.Dot(me - ball, toGoal);
             Vector3 target;
             if (ahead > -approachDistance * 0.5f)
@@ -81,7 +80,6 @@ namespace IAFoot
             Vector3 move = target - me;
             self.SetMoveInput(move.sqrMagnitude > 0.0004f ? move.normalized * speedFactor : Vector3.zero);
 
-            // Tir
             float distanceToGoal = Vector3.Distance(ball, goal);
             if (distanceToGoal < shootingDistance
                 && Vector3.Dot(self.Forward, toGoal) > aimTolerance
@@ -92,7 +90,6 @@ namespace IAFoot
                 return;
             }
 
-            // Tacle sur l'adversaire proche du ballon, devant nous.
             foreach (PlayerController other in match.AllPlayers)
             {
                 if (!other || other.Team == self.Team || other.IsStunned)
