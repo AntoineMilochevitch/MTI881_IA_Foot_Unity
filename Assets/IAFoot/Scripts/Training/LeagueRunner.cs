@@ -9,29 +9,13 @@ using UnityEngine;
 
 namespace IAFoot.Training
 {
-    /// <summary>
-    /// Programme d'entraînement compilé, sans éditeur ni affichage (scène Training, menu IA Foot > Entraînement).
-    /// Tout se règle en ligne de commande. Les chemins de modèles sont des fichiers .bytes (export_unity).
-    ///
-    /// Entraînement en ligue : chaque arène affronte un type d'adversaire, annoncé à Python par son nom
-    /// (« Arena_03|ppo ») :
-    ///   -league "self:4,snapshot0:3,snapshot1:2,ppo:4,bot:3" -models "ppo=C:/PPO.bytes" -teamSize 1 -port 5005
-    ///   - self : les deux équipes sont jouées et enregistrées par le réseau qui apprend (comportement Foot) ;
-    ///   - snapshotN : adversaire figé envoyé par Python (comportement FootSnapshotN) ;
-    ///   - bot : SimpleBotInput ; tout autre nom : modèle de -models, jamais entraîné.
-    ///
-    /// Évaluation en vraies manches : -eval A.bytes -against bot|B.bytes -rounds 500 -out resultat.json
-    ///   Chaque arène joue le même nombre de manches (sinon les manches courtes compteraient plus),
-    ///   et A joue en bleu dans une arène sur deux.
-    /// Film : -record dossier_images -seconds 60, avec -eval et -against (les images sont assemblées par ffmpeg).
-    /// Arrêt propre : créer le fichier donné par -stop.
-    /// </summary>
+    // Entraînement compilé
     [DefaultExecutionOrder(-200)]
     public class LeagueRunner : MonoBehaviour
     {
         const string Learner = "Foot";
-        const float RoundLimit = 60f;       // comme l'entraînement : 600 décisions de 5 pas de 0,02 s
-        const float ShortLimit = 30f;       // second seuil rapporté dans le résultat
+        const float RoundLimit = 60f;
+        const float ShortLimit = 30f;
         const int MaxTeamSize = 3;
 
         [SerializeField] MatchManager template;
@@ -59,6 +43,7 @@ namespace IAFoot.Training
             bridge = trainingBridge;
         }
 
+        // Arguments
         static string Arg(string name, string fallback = "")
         {
             string[] args = Environment.GetCommandLineArgs();
@@ -108,8 +93,7 @@ namespace IAFoot.Training
             Application.Quit(0);
         }
 
-        // ------------------------------------------------------------------ Entraînement
-
+        // Ligue
         void StartLeague()
         {
             foreach (string pair in Arg("models").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
@@ -152,7 +136,7 @@ namespace IAFoot.Training
         static void SetupLearner(PlayerController player)
         {
             var agent = player.GetComponent<FootAgent>();
-            // Seulement les buts et le temps : le façonnage par potentiel est ajouté par Python.
+
             agent.ConfigureForTraining(Learner, MaxTeamSize - 1, MaxTeamSize, ObservationFormat.Full,
                 (int)(RoundLimit / (5 * 0.02f) + 0.5f),
                 new FootAgent.RewardSettings { ballTowardGoalPerSecond = 0f, ballTouch = 0f });
@@ -171,7 +155,6 @@ namespace IAFoot.Training
             SetupPlayer(player, opponent, model);
         }
 
-        /// <summary>Agent qui joue sans enregistrer. Le format d'observation est déduit du modèle (78 ou 46 valeurs).</summary>
         static void SetupPlayer(PlayerController player, string behavior, byte[] model)
         {
             var agent = player.GetComponent<FootAgent>();
@@ -193,14 +176,13 @@ namespace IAFoot.Training
             foreach (KeyValuePair<string, byte[]> pair in models)
             {
                 if (!bridge.HasBehavior(pair.Key))
-                    continue; // modèle fourni mais absent de cette ligue
+                    continue;
                 if (!bridge.LoadModel(pair.Value, pair.Key, pair.Key))
                     throw new InvalidOperationException($"le modèle '{pair.Key}' n'a pas pu être chargé.");
             }
         }
 
-        // ------------------------------------------------------------------ Arènes
-
+        // Arènes
         MatchManager CreateArena(int index, int count, string arenaName, bool headless)
         {
             int columns = Mathf.CeilToInt(Mathf.Sqrt(count));
@@ -210,7 +192,7 @@ namespace IAFoot.Training
             match.kickoffFreezeDuration = 0f;
             match.goalCelebrationDuration = 0f;
             match.matchOverDuration = 0f;
-            // Pas de score ni de durée de match : chaque manche est un épisode. Seul le ballon sorti est remis en jeu.
+
             match.rules.RemoveAll(rule => rule is ScoreLimitRule || rule is TimeLimitRule);
             foreach (TeamSetup team in match.teams)
             {
@@ -233,8 +215,7 @@ namespace IAFoot.Training
             return match;
         }
 
-        // ------------------------------------------------------------------ Évaluation et film
-
+        // Évaluation
         void StartEvaluation()
         {
             string against = Arg("against", "bot");
@@ -353,7 +334,7 @@ namespace IAFoot.Training
                 ["win_rate"] = (double)wins / total,
                 ["loss_rate"] = (double)losses / total,
                 ["draw_rate"] = (double)draws / total,
-                // Mêmes manches, en comptant « aucun but » dès 30 s.
+
                 ["win_rate_30s"] = (double)shortWins / total,
                 ["loss_rate_30s"] = (double)shortLosses / total,
                 ["draw_rate_30s"] = 1.0 - (double)(shortWins + shortLosses) / total,
@@ -370,6 +351,7 @@ namespace IAFoot.Training
             Debug.Log($"[LeagueRunner] {wins} / {losses} / {draws} sur {total} manches → {path}");
         }
 
+        // Film
         IEnumerator RecordFrames()
         {
             const int width = 1280, height = 720, fps = 30;
@@ -387,12 +369,11 @@ namespace IAFoot.Training
                 canvas.worldCamera = cam;
                 canvas.planeDistance = 0.5f;
             }
-            Time.captureFramerate = fps; // film à vitesse réelle, quel que soit le temps de rendu
+            Time.captureFramerate = fps;
             int frames = (int)(Number("seconds", 60f) * fps);
             var endOfFrame = new WaitForEndOfFrame();
             for (int i = 0; i < frames; i++)
             {
-                // En batchmode, WaitForEndOfFrame n'est jamais repris.
                 if (Application.isBatchMode)
                     yield return null;
                 else

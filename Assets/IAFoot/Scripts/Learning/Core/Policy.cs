@@ -3,10 +3,11 @@ using System.Collections.Generic;
 
 namespace IAFoot.Learning
 {
+    // Actions
     public readonly struct ActionDim
     {
         public readonly string Name;
-        /// <summary>Vrai : bouton (0 ou 1). Faux : valeur continue, utile dans [-1, 1].</summary>
+
         public readonly bool IsBinary;
 
         public ActionDim(string name, bool isBinary)
@@ -16,7 +17,6 @@ namespace IAFoot.Learning
         }
     }
 
-    /// <summary>Description du vecteur d'actions d'un agent.</summary>
     public sealed class ActionSpec
     {
         public readonly ActionDim[] Dims;
@@ -26,18 +26,11 @@ namespace IAFoot.Learning
         public int Count => Dims.Length;
     }
 
-    /// <summary>
-    /// Transforme la sortie brute d'un modèle en vecteur d'actions (avec ou sans exploration).
-    /// Séparé du modèle pour qu'un même type de modèle serve à plusieurs algorithmes :
-    /// "direct" pour les méthodes à gradient de politique, "discrete" pour le Q-learning ou les classifieurs.
-    /// </summary>
+    // Décodeurs
     public interface IActionDecoder
     {
-        /// <summary>Taille de sortie que le modèle doit avoir.</summary>
         int ModelOutputSize { get; }
 
-        /// <param name="logProbability">Log-probabilité de l'action choisie (0 en mode déterministe).</param>
-        /// <param name="index">Indice de l'action discrète choisie, ou -1.</param>
         void Decode(float[] modelOutput, Random random, float[] action, out float logProbability, out int index);
 
         string Describe();
@@ -56,7 +49,6 @@ namespace IAFoot.Learning
 
         public static void Register(string type, Builder builder) => Builders[type] = builder;
 
-        /// <summary>Sans description de décodeur : décodeur "direct" avec ses réglages par défaut.</summary>
         public static IActionDecoder Build(object specObject, ModelBuildContext context, ActionSpec actions)
         {
             Dictionary<string, object> spec = specObject != null
@@ -69,11 +61,7 @@ namespace IAFoot.Learning
         }
     }
 
-    /// <summary>
-    /// Le modèle sort une valeur par dimension d'action.
-    /// Dimension continue : moyenne d'une gaussienne d'écart-type exp(log_std).
-    /// Dimension binaire : logit d'une loi de Bernoulli (probabilité d'appuyer = sigmoïde).
-    /// </summary>
+    // Actions continues
     public sealed class DirectDecoder : IActionDecoder
     {
         const float LogSqrtTwoPi = 0.9189385f;
@@ -114,9 +102,6 @@ namespace IAFoot.Learning
                 float raw = modelOutput[i];
                 if (actions.Dims[i].IsBinary)
                 {
-                    // Le nouveau mode conserve les petites probabilités en double
-                    // pour le tirage et calcule la log-probabilité depuis le logit.
-                    // Le mode direct historique reste compatible avec les anciens clients.
                     double p = stableBinaryLogProb
                         ? 1.0 / (1.0 + Math.Exp(-(double)raw))
                         : Activations.Sigmoid(raw);
@@ -145,11 +130,6 @@ namespace IAFoot.Learning
             }
         }
 
-        /// <summary>
-        /// log P(a|logit) = -softplus(-logit) si appuyé, -softplus(logit) sinon.
-        /// Pas de soustraction 1-p ni de plancher artificiel de probabilité.
-        /// Le calcul en double évite les pertes de précision avant conversion finale.
-        /// </summary>
         public static float BinaryLogProbability(float logit, bool pressed)
         {
             double z = pressed ? -(double)logit : logit;
@@ -161,18 +141,13 @@ namespace IAFoot.Learning
 
         static float NextGaussian(Random random)
         {
-            // Box-Muller
             double u1 = 1.0 - random.NextDouble();
             double u2 = random.NextDouble();
             return (float)(Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2));
         }
     }
 
-    /// <summary>
-    /// Le modèle sort un score par action d'une table d'actions prédéfinies (une ligne = un vecteur d'actions complet).
-    /// Convient au Q-learning (scores = Q-valeurs), aux classifieurs et aux arbres.
-    /// Modes : "argmax", "epsilon_greedy" ou "softmax" (tirage selon softmax(scores / temperature)).
-    /// </summary>
+    // Actions discrètes
     public sealed class DiscreteDecoder : IActionDecoder
     {
         readonly float[] table;
@@ -260,7 +235,7 @@ namespace IAFoot.Learning
         public string Describe() => $"discrete ({actionCount} actions, {mode})";
     }
 
-    /// <summary>Un modèle + un décodeur + un numéro de version : ce qui pilote réellement un agent.</summary>
+    // Politique
     public sealed class Policy
     {
         public readonly int Version;
@@ -279,17 +254,14 @@ namespace IAFoot.Learning
             modelOutput = new float[model.OutputSize];
         }
 
-        /// <summary>Politique par défaut tant qu'aucun modèle n'a été reçu : exploration aléatoire (version 0).</summary>
         public static Policy CreateRandom(ActionSpec actions)
         {
-            // Boutons : logit de -2, soit ≈ 12 % de chances d'appuyer à chaque décision.
             var output = new float[actions.Count];
             for (int i = 0; i < output.Length; i++)
                 output[i] = actions.Dims[i].IsBinary ? -2f : 0f;
             return new Policy(0, new ConstantModel(output), new DirectDecoder(actions, new[] { 0f }, false));
         }
 
-        /// <summary>Construit une politique à partir d'un message "set_model".</summary>
         public static Policy FromMessage(Message message, ActionSpec actions, int observationSize)
         {
             var context = new ModelBuildContext(message.Tensors);
@@ -301,10 +273,7 @@ namespace IAFoot.Learning
             return new Policy(message.Header.GetInt("version", 1), model, decoder);
         }
 
-        /// <summary>
-        /// Vérifie que le modèle tourne et, si Python a joint un exemple {"check": {"input", "output"}},
-        /// que la sortie calculée en C# correspond bien à celle calculée en Python. Lève une exception sinon.
-        /// </summary>
+        // Vérification Python
         public void Verify(Message message, int observationSize)
         {
             foreach (float value in EvaluateModel(new float[observationSize]))
@@ -332,7 +301,6 @@ namespace IAFoot.Learning
             }
         }
 
-        /// <summary>Sortie brute du modèle (tableau interne, réutilisé à chaque appel).</summary>
         public float[] EvaluateModel(float[] observation)
         {
             Model.Evaluate(observation, modelOutput);

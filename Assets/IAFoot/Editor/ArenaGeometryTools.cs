@@ -5,16 +5,7 @@ using UnityEngine;
 
 namespace IAFoot.EditorTools
 {
-    /// <summary>
-    /// Bords du terrain anti-blocage, appliqués au prefab de l'arène (scène d'entraînement, copies parallèles et
-    /// scènes de jeu en héritent) :
-    /// - barrières pleines derrière la ligne de but, de chaque côté des cages : on ne peut plus passer derrière un but,
-    ///   le seul espace au-delà de la ligne est l'intérieur des cages ;
-    /// - coins arrondis (quart de cercle) entre ces barrières et les murs latéraux ;
-    /// - matériau physique sans frottement sur tous les murs (le rebond à toute vitesse est géré par SoccerBall).
-    /// Les colliders sont invisibles et montent jusqu'au plafond ; l'habillage (bordure, vitre, main courante) est
-    /// dessiné à part par <see cref="ArenaBoundaryVisuals"/>.
-    /// </summary>
+    // Arène anti-blocage
     public static class ArenaGeometryTools
     {
         const string ArenaPrefab = "Assets/IAFoot/Prefabs/Arena.prefab";
@@ -27,6 +18,7 @@ namespace IAFoot.EditorTools
         const float SegmentThickness = 0.12f;
         const float WallBounciness = 0.7f;
 
+        // Menu et prefab
         [MenuItem("IA Foot/Arène/Coins arrondis et barrières derrière les buts (prefab)")]
         static void ApplyFromMenu()
         {
@@ -38,7 +30,6 @@ namespace IAFoot.EditorTools
                 : "Échec (voir la console).", "OK");
         }
 
-        /// <summary>Ligne de commande : -executeMethod IAFoot.EditorTools.ArenaGeometryTools.ApplyAll (prefab + scènes de jeu).</summary>
         public static void ApplyAll()
         {
             bool ok = ApplyToPrefab();
@@ -67,6 +58,7 @@ namespace IAFoot.EditorTools
             }
         }
 
+        // Barrières et murs
         static bool Build(MatchManager match, PhysicsMaterial wallMaterial)
         {
             Transform arena = match.transform;
@@ -77,7 +69,6 @@ namespace IAFoot.EditorTools
                 return false;
             }
 
-            // Intérieur du terrain, déduit des murs verticaux (comme les anciens coins en biseau).
             float minX = float.NegativeInfinity, maxX = float.PositiveInfinity;
             float minZ = float.NegativeInfinity, maxZ = float.PositiveInfinity;
             float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
@@ -88,7 +79,7 @@ namespace IAFoot.EditorTools
                 wall.sharedMaterial = wallMaterial;
                 Bounds b = WorldBounds(wall);
                 if (b.size.y < Mathf.Min(b.size.x, b.size.z) * 1.5f)
-                    continue; // plafond
+                    continue;
                 vertical.Add(wall);
                 bottom = Mathf.Min(bottom, b.min.y);
                 top = Mathf.Max(top, b.max.y);
@@ -119,7 +110,6 @@ namespace IAFoot.EditorTools
             float groundY = ground ? WorldBounds(ground).max.y : center.y - 0.1f;
             bottom = Mathf.Min(bottom, groundY - 0.05f);
 
-            // Cages : ligne de but (face avant des poteaux) et largeur extérieure du cadre.
             var goals = new List<(float lineX, float minZ, float maxZ, bool left)>();
             foreach (GoalZone zone in match.goals)
             {
@@ -131,7 +121,7 @@ namespace IAFoot.EditorTools
                 bool left = b.center.x < center.x;
                 goals.Add((left ? b.max.x : b.min.x, b.min.z, b.max.z, left));
                 if (collider)
-                    collider.sharedMaterial = wallMaterial;   // poteaux et barre : même rebond que les murs
+                    collider.sharedMaterial = wallMaterial;
             }
             if (goals.Count != 2)
             {
@@ -153,7 +143,6 @@ namespace IAFoot.EditorTools
             const float overlap = 0.06f;
             foreach (var goal in goals)
             {
-                // Bloc plein entre le mur du fond et la ligne de but, de chaque côté de la cage.
                 float wallX = goal.left ? minX - overlap : maxX + overlap;
                 float x0 = Mathf.Min(wallX, goal.lineX), x1 = Mathf.Max(wallX, goal.lineX);
                 foreach ((float z0, float z1, string side) in new[] { (minZ - overlap, goal.minZ, "S"), (goal.maxZ, maxZ + overlap, "N") })
@@ -164,7 +153,6 @@ namespace IAFoot.EditorTools
                           wallMaterial);
                 }
 
-                // Coins arrondis : entre la barrière (ligne de but) et chaque mur latéral.
                 foreach (float cornerZ in new[] { minZ, maxZ })
                     RoundCorner(boundary, new Vector3(goal.lineX, 0f, cornerZ), center, bottom, top, wallMaterial);
             }
@@ -175,12 +163,12 @@ namespace IAFoot.EditorTools
             return true;
         }
 
+        // Coins arrondis
         static void RoundCorner(Transform parent, Vector3 corner, Vector3 fieldCenter, float bottom, float top,
             PhysicsMaterial wallMaterial)
         {
             float sx = Mathf.Sign(fieldCenter.x - corner.x), sz = Mathf.Sign(fieldCenter.z - corner.z);
-            // Centre de l'arc, à CornerRadius des deux bords ; l'arc va de la direction « vers la ligne de but »
-            // à la direction « vers le mur latéral ».
+
             var arcCenter = new Vector3(corner.x + sx * CornerRadius, 0f, corner.z + sz * CornerRadius);
             float a0 = Mathf.Atan2(0f, -sx), a1 = Mathf.Atan2(-sz, 0f);
             if (Mathf.Abs(a1 - a0) > Mathf.PI)
@@ -192,17 +180,16 @@ namespace IAFoot.EditorTools
             {
                 float a = a0 + step * (i + 0.5f);
                 var outward = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                // Face intérieure du segment tangente à l'arc.
+
                 Vector3 position = arcCenter + outward * (CornerRadius + SegmentThickness * 0.5f);
                 position.y = (top + bottom) * 0.5f;
                 Quaternion rotation = Quaternion.LookRotation(outward, Vector3.up);
                 Block(parent, $"Corner_{(sx > 0 ? "W" : "E")}{(sz > 0 ? "S" : "N")}_{i:00}", position, rotation,
                       new Vector3(length, height, SegmentThickness), wallMaterial);
             }
-            // Le recoin derrière l'arc est fermé par les murs et la barrière : inaccessible.
         }
 
-        /// <summary>Collider plein et invisible, sur toute la hauteur.</summary>
+        // Bloc de collision
         static void Block(Transform parent, string name, Vector3 position, Quaternion rotation, Vector3 size,
             PhysicsMaterial wallMaterial)
         {
@@ -216,7 +203,6 @@ namespace IAFoot.EditorTools
 
         static Bounds WorldBounds(Collider collider)
         {
-            // Les bounds des colliders ne sont pas à jour dans une scène de prefab : on les recalcule.
             if (collider is BoxCollider box)
                 return TransformBounds(collider.transform, new Bounds(box.center, box.size));
             if (collider is MeshCollider mesh && mesh.sharedMesh)
@@ -241,7 +227,7 @@ namespace IAFoot.EditorTools
             bool create = !material;
             if (create)
                 material = new PhysicsMaterial("ArenaWall");
-            // Pas de frottement : le ballon glisse le long des murs au lieu de s'y arrêter.
+
             material.bounciness = WallBounciness;
             material.dynamicFriction = 0f;
             material.staticFriction = 0f;

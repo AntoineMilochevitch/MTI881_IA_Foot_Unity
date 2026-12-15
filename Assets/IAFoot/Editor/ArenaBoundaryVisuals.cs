@@ -4,27 +4,21 @@ using UnityEngine;
 
 namespace IAFoot.EditorTools
 {
-    /// <summary>
-    /// Habillage des bords du terrain créés par <see cref="ArenaGeometryTools"/>. Aucun collider : la physique ne change pas.
-    /// Un maillage par coin suit la limite du terrain (côté de la cage, ligne de but, arc jusqu'au mur latéral) :
-    /// une bordure basse, blanche côté terrain et orange à l'extérieur comme le bord de l'arène, et de l'herbe plus
-    /// foncée hors jeu. La bordure descend en pente douce à ses deux extrémités, pour rejoindre le bord existant.
-    /// </summary>
+    // Habillage des bords
     static class ArenaBoundaryVisuals
     {
         const string SettingsFolder = "Assets/IAFoot/Settings";
         const string MeshesPath = SettingsFolder + "/ArenaBoundaryMeshes.asset";
 
-        // Hauteur au-dessus de l'herbe, largeurs vers l'extérieur du terrain, longueur des pentes aux extrémités.
         const float KerbHeight = 0.11f, KerbWidth = 0.055f, RimHeight = 0.125f, RimWidth = 0.055f;
         const float RampLength = 0.28f;
-        // Retrait par rapport au mur du fond (bord blanc de l'arène) et arrondi du coin extérieur de l'herbe hors jeu.
+
         const float BackInset = 0.14f, TurfCornerRadius = 0.2f;
         const int ArcSteps = 32, StraightSteps = 16;
 
-        // Sous-maillages, dans l'ordre des matériaux.
         const int Kerb = 0, Rim = 1, OutOfPlay = 2;
 
+        // Maillages par coin
         public static void Build(Transform boundary, List<(float lineX, float minZ, float maxZ, bool left)> goals,
             float minX, float maxX, float minZ, float maxZ, Vector3 center, float groundY, float cornerRadius)
         {
@@ -35,7 +29,6 @@ namespace IAFoot.EditorTools
                 VisualMaterial("ArenaOutOfPlay", new Color(0.17f, 0.36f, 0.09f), 0f),
             };
 
-            // Les maillages gardent leur identifiant d'une génération à l'autre : on remplit ceux qui existent déjà.
             var meshes = new Dictionary<string, Mesh>();
             foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath(MeshesPath))
             {
@@ -65,7 +58,6 @@ namespace IAFoot.EditorTools
                     builder.Apply(mesh);
                     EditorUtility.SetDirty(mesh);
 
-                    // L'arène du prefab est à l'origine : le maillage est déjà dans le repère de FieldBoundary.
                     var visual = new GameObject("Visual_" + name);
                     visual.transform.SetParent(boundary, false);
                     visual.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -81,8 +73,7 @@ namespace IAFoot.EditorTools
             float sx = Mathf.Sign(center.x - lineX), sz = Mathf.Sign(center.z - cornerZ);
             float backX = wallX + sx * BackInset;
             var path = new List<Vector2>();
-            // Des points rapprochés dans la pente seulement : près du poteau, l'angle rentrant a besoin d'un segment
-            // plus long que la largeur de la bordure, sinon elle se replie sur elle-même.
+
             for (int i = 0; i <= StraightSteps; i++)
                 path.Add(new Vector2(backX + sx * RampLength * i / StraightSteps, goalZ));
             path.Add(new Vector2(lineX, goalZ));
@@ -100,8 +91,9 @@ namespace IAFoot.EditorTools
             builder.Strip(Kerb, path, outside, 0f, KerbWidth, groundY, KerbHeight, ramp);
             builder.Strip(Rim, path, outside, KerbWidth, KerbWidth + RimWidth, groundY, RimHeight, ramp);
 
-            // Herbe hors jeu, posée sur le terrain : zone entre l'arc et l'ancien coin, puis le reste (coin arrondi).
             float y = groundY + 0.004f;
+
+            // Bordure et herbe
             Vector3 At(Vector2 p) => new Vector3(p.x, y, p.y);
             for (int i = arcStart; i < path.Count - 1; i++)
                 builder.Triangle(OutOfPlay, At(corner), At(path[i]), At(path[i + 1]), Vector3.up);
@@ -119,7 +111,6 @@ namespace IAFoot.EditorTools
             return builder;
         }
 
-        /// <summary>Part de la hauteur en chaque point : 0 aux extrémités, 1 au-delà de RampLength.</summary>
         static float[] Ramp(List<Vector2> path)
         {
             var distance = new float[path.Count];
@@ -148,7 +139,6 @@ namespace IAFoot.EditorTools
             return material;
         }
 
-        /// <summary>Maillage à facettes plates, avec un sous-maillage par matériau.</summary>
         sealed class MeshBuilder
         {
             readonly List<Vector3> vertices = new List<Vector3>();
@@ -162,7 +152,7 @@ namespace IAFoot.EditorTools
                     triangles[i] = new List<int>();
             }
 
-            /// <summary>Triangle visible du côté de `normal`, quel que soit l'ordre des sommets.</summary>
+            // Construction des triangles
             public void Triangle(int sub, Vector3 a, Vector3 b, Vector3 c, Vector3 normal)
             {
                 if (Vector3.Dot(Vector3.Cross(b - a, c - a), normal) < 0f)
@@ -184,23 +174,19 @@ namespace IAFoot.EditorTools
                 Triangle(sub, a, c, d, normal);
             }
 
-            /// <summary>
-            /// Bande pleine le long de `path`, entre les décalages `near` et `far` du côté du point `outside`,
-            /// posée en `y0` et haute de `height` × `ramp`.
-            /// </summary>
+            // Bande le long
             public void Strip(int sub, List<Vector2> path, Vector2 outside, float near, float far, float y0, float height, float[] ramp)
             {
                 int last = path.Count - 1;
                 Vector2 first = (path[1] - path[0]).normalized;
                 float sign = Vector2.Dot(outside - path[0], new Vector2(-first.y, first.x)) >= 0f ? 1f : -1f;
-                var side = new Vector2[last];   // normale de chaque segment, vers l'extérieur du terrain
+                var side = new Vector2[last];
                 for (int i = 0; i < last; i++)
                 {
                     Vector2 d = (path[i + 1] - path[i]).normalized;
                     side[i] = new Vector2(-d.y, d.x) * sign;
                 }
 
-                // Décalage en onglet : les bandes de deux segments voisins se rejoignent exactement.
                 Vector3 P(int i, float distance, float y)
                 {
                     Vector2 a = side[Mathf.Max(i - 1, 0)], b = side[Mathf.Min(i, last - 1)];

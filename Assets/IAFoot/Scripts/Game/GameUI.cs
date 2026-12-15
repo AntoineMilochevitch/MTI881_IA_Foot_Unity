@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace IAFoot.Game
 {
-    /// <summary>Couleurs et polices de l'interface du jeu (assignées dans les scènes par GameSceneBuilder).</summary>
+    // Thème
     [Serializable]
     public class GameUITheme
     {
@@ -22,10 +22,6 @@ namespace IAFoot.Game
         public Color disabledText = new Color(0.50f, 0.56f, 0.67f);
     }
 
-    /// <summary>
-    /// Petite boîte à outils uGUI : l'interface du jeu est construite par code, avec des boutons utilisables à la
-    /// souris, au clavier et à la manette. Le bouton sélectionné porte un contour blanc.
-    /// </summary>
     public class GameUI
     {
         const int CornerRadius = 24;
@@ -50,23 +46,22 @@ namespace IAFoot.Game
             EnsureEventSystem();
         }
 
+        // Sélection
         static void EnsureEventSystem()
         {
             if (EventSystem.current || UnityEngine.Object.FindFirstObjectByType<EventSystem>())
                 return;
             var go = new GameObject("EventSystem", typeof(EventSystem));
-            // Actions par défaut : flèches / ZQSD / stick / croix pour naviguer, Entrée ou A pour valider.
+
             go.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
         }
 
-        /// <summary>Sélectionne un bouton (contour blanc, point de départ de la navigation au clavier et à la manette).</summary>
         public static void Select(Selectable selectable)
         {
             if (selectable && EventSystem.current)
                 EventSystem.current.SetSelectedGameObject(selectable.gameObject);
         }
 
-        /// <summary>Un clic dans le vide ou un écran reconstruit perd la sélection : la manette ne pourrait plus naviguer.</summary>
         public static void KeepSelection(Selectable fallback)
         {
             EventSystem events = EventSystem.current;
@@ -74,10 +69,7 @@ namespace IAFoot.Game
                 Select(fallback);
         }
 
-        /// <summary>
-        /// Navigation par lignes : gauche / droite dans la ligne, haut / bas vers le bouton le plus proche de la ligne
-        /// voisine. La navigation automatique d'uGUI peut sauter des lignes quand les boutons ne sont pas alignés.
-        /// </summary>
+        // Navigation manette
         public static void LinkRows(List<List<Button>> rows)
         {
             List<List<Button>> usable = rows.ConvertAll(row => row.FindAll(button => button.interactable));
@@ -117,8 +109,6 @@ namespace IAFoot.Game
             return rect.TransformPoint(rect.rect.center).x;
         }
 
-        // ------------------------------------------------------------------ Éléments
-
         public RectTransform Panel(Transform parent, Color color, bool rounded = true)
         {
             var image = NewChild("Panel", parent).gameObject.AddComponent<Image>();
@@ -145,7 +135,6 @@ namespace IAFoot.Game
             return label;
         }
 
-        /// <summary>Bouton ; sans action, il est grisé et la navigation l'ignore.</summary>
         public Button Button(Transform parent, string content, int size, bool highlighted, Action onClick, bool title = false)
         {
             bool enabled = onClick != null;
@@ -173,8 +162,6 @@ namespace IAFoot.Game
             return button;
         }
 
-        // ------------------------------------------------------------------ Placement
-
         public static RectTransform NewChild(string name, Transform parent)
         {
             var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
@@ -182,6 +169,7 @@ namespace IAFoot.Game
             return rect;
         }
 
+        // Construction des éléments
         public static void Stretch(RectTransform rect, float margin)
         {
             rect.anchorMin = Vector2.zero;
@@ -190,15 +178,12 @@ namespace IAFoot.Game
             rect.offsetMax = Vector2.one * -margin;
         }
 
-        /// <summary>Place un élément par rapport à un point du parent ((0,0) = en bas à gauche, (1,1) = en haut à droite).</summary>
         public static void Place(RectTransform rect, Vector2 anchor, Vector2 position, Vector2 size)
         {
             rect.anchorMin = rect.anchorMax = rect.pivot = anchor;
             rect.anchoredPosition = position;
             rect.sizeDelta = size;
         }
-
-        // ------------------------------------------------------------------ Coins arrondis
 
         static void Round(Image image)
         {
@@ -229,10 +214,7 @@ namespace IAFoot.Game
         }
     }
 
-    /// <summary>
-    /// Contour du bouton sélectionné. Bouger la souris sur un bouton le sélectionne aussi, mais pas une souris immobile
-    /// sous laquelle un écran apparaît : elle volerait la sélection à quelqu'un qui joue à la manette.
-    /// </summary>
+    // Cadre de sélection
     public class SelectionFrame : MonoBehaviour, ISelectHandler, IDeselectHandler, IPointerMoveHandler
     {
         Image frame;

@@ -7,12 +7,7 @@ using Object = UnityEngine.Object;
 
 namespace IAFoot.Editor
 {
-    /// <summary>
-    /// Un but ne compte que si le ballon entre par l'ouverture de la cage.
-    /// Calcul de la face d'entrée (hors Play), puis vrais tirs avec la physique Unity : de face, par le côté,
-    /// par l'arrière et par le dessus ; seul le tir de face doit déclencher le but.
-    /// Unity.exe -batchmode -nographics -projectPath . -executeMethod IAFoot.Editor.GoalZoneChecks.RunPlayModeBatch
-    /// </summary>
+    // Tests des buts
     [InitializeOnLoad]
     public static class GoalZoneChecks
     {
@@ -27,21 +22,22 @@ namespace IAFoot.Editor
                 EditorApplication.update += CheckPlayMode;
         }
 
+        // Lancement des tests
         [MenuItem("IA Foot/Tests/Vérifier les buts (entrée par l'ouverture)")]
         public static void Run()
         {
             var half = new Vector3(0.5f, 0.3f, 0.3f);
             int front = GoalZone.FaceCode(0, true);
-            // Centre encore hors de la zone.
+
             Require(GoalZone.EntryFace(new Vector3(0.55f, 0f, 0f), new Vector3(-3f, 0f, 0f), half) == front, "face avant, centre dehors");
             Require(GoalZone.EntryFace(new Vector3(0f, 0f, 0.34f), new Vector3(0f, 0f, -3f), half) == GoalZone.FaceCode(2, true), "côté");
             Require(GoalZone.EntryFace(new Vector3(-0.52f, 0f, 0f), new Vector3(3f, 0f, 0f), half) == GoalZone.FaceCode(0, false), "arrière");
             Require(GoalZone.EntryFace(new Vector3(0.1f, 0.32f, 0f), new Vector3(0f, -3f, 0f), half) == GoalZone.FaceCode(1, true), "dessus");
-            // Centre déjà dedans : rayon remonté à contre-sens de la vitesse.
+
             Require(GoalZone.EntryFace(new Vector3(0.4f, 0f, 0f), new Vector3(-3f, 0f, 0.5f), half) == front, "diagonale par l'avant");
             Require(GoalZone.EntryFace(new Vector3(0.4f, 0f, 0.25f), new Vector3(0f, 0f, -3f), half) == GoalZone.FaceCode(2, true),
                 "côté, près de l'ouverture");
-            // Immobile dedans : face la plus proche.
+
             Require(GoalZone.EntryFace(new Vector3(-0.45f, 0f, 0f), Vector3.zero, half) == GoalZone.FaceCode(0, false), "immobile");
             Debug.Log("[IA Foot Tests] PASS : calcul de la face d'entrée dans le but.");
         }
@@ -66,7 +62,7 @@ namespace IAFoot.Editor
             catch (Exception error) { Finish(error); }
         }
 
-        /// <summary>Une cage (zone 1 x 0.6 x 0.6, ouverture vers +X) et un ballon lancé vers son centre.</summary>
+        // Tirs de test
         static void BuildShot(string shot, Vector3 position)
         {
             var root = new GameObject("Shot_" + shot);
@@ -86,6 +82,7 @@ namespace IAFoot.Editor
             ball.GetComponent<Rigidbody>().useGravity = false;
         }
 
+        // Vérification en jeu
         static void CheckPlayMode()
         {
             try
@@ -121,6 +118,7 @@ namespace IAFoot.Editor
             catch (Exception error) { Finish(error); }
         }
 
+        // Résultat du test
         static void Require(bool condition, string message)
         {
             if (!condition) throw new InvalidOperationException(message);

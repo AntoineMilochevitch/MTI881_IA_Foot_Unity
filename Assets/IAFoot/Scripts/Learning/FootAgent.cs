@@ -3,15 +3,7 @@ using UnityEngine;
 
 namespace IAFoot.Learning
 {
-    /// <summary>
-    /// Cerveau "IA" d'un joueur : à chaque décision il observe le terrain, demande une action à la politique
-    /// de son comportement (fournie par Python via le <see cref="TrainingBridge"/>), l'applique au
-    /// <see cref="PlayerController"/> et enregistre la transition (observation, action, récompense, suite).
-    ///
-    /// Un épisode = une manche : il commence au coup d'envoi et se termine sur un but ("terminated"),
-    /// ou est coupé par la limite de pas, une remise en jeu ou la fin du match ("truncated").
-    /// Tant qu'aucun modèle n'a été reçu, l'agent explore au hasard (modèle version 0).
-    /// </summary>
+    // Agent IA
     [DefaultExecutionOrder(-10)]
     [RequireComponent(typeof(PlayerController))]
     public class FootAgent : MonoBehaviour
@@ -62,7 +54,7 @@ namespace IAFoot.Learning
 
         public int AgentId { get; private set; } = -1;
         public string TeamName => player ? player.Team.ToString() : string.Empty;
-        /// <summary>Nom de l'arène du joueur (plusieurs arènes en entraînement parallèle).</summary>
+
         public string ArenaName => player && player.Match ? player.Match.name : string.Empty;
         public bool EpisodeActive => episodeActive;
         public float EpisodeReturn => episodeReturn;
@@ -92,7 +84,6 @@ namespace IAFoot.Learning
         float episodeReturn;
         SoccerBall subscribedBall;
 
-        // Démonstrateur : ce que le joueur a fait depuis la dernière décision.
         Vector3 demoMoveSum;
         int demoMoveCount;
         bool demoShot;
@@ -101,10 +92,7 @@ namespace IAFoot.Learning
 
         void Awake() => player = GetComponent<PlayerController>();
 
-        /// <summary>
-        /// Agent qui joue sans s'entraîner (jeu compilé) : pas d'enregistrement, pas de manche coupée au bout de 60 s.
-        /// À appeler avant la première activation, car l'agent s'inscrit alors auprès du <see cref="TrainingBridge"/>.
-        /// </summary>
+        // Configuration
         public void ConfigureForPlay(string behavior, int teammates, int opponents, ObservationFormat format)
         {
             if (channel != null)
@@ -118,7 +106,6 @@ namespace IAFoot.Learning
             maxEpisodeSteps = 0;
         }
 
-        /// <summary>Agent qui enregistre ses parties pour Python. Comme <see cref="ConfigureForPlay"/>, avant la première activation.</summary>
         public void ConfigureForTraining(string behavior, int teammates, int opponents, ObservationFormat format,
             int episodeSteps, RewardSettings rewardSettings)
         {
@@ -130,7 +117,6 @@ namespace IAFoot.Learning
 
         void OnEnable()
         {
-            // Inscription à la première activation seulement (Awake tourne même sur un composant désactivé).
             if (channel != null)
                 return;
 
@@ -183,14 +169,12 @@ namespace IAFoot.Learning
                 subscribedBall.Touched += OnBallTouched;
             }
 
-            // Le match peut déjà être lancé (le MatchManager démarre avant les agents).
             if (match.State == MatchState.Playing)
                 BeginEpisode();
         }
 
         void OnDisable()
         {
-            // À la fermeture de la scène, le match peut déjà être détruit : on ne clôt proprement que s'il existe encore.
             if (episodeActive && match && bridge)
                 EndEpisode(false, "disabled");
             episodeActive = false;
@@ -217,8 +201,7 @@ namespace IAFoot.Learning
                 bridge.UnregisterAgent(this, channel);
         }
 
-        // ------------------------------------------------------------------ Événements du match
-
+        // Événements du match
         void OnPlayStarted()
         {
             if (isActiveAndEnabled)
@@ -264,8 +247,7 @@ namespace IAFoot.Learning
                 demoTackle = true;
         }
 
-        // ------------------------------------------------------------------ Boucle de décision
-
+        // Décisions
         void FixedUpdate()
         {
             if (!episodeActive)
@@ -292,14 +274,13 @@ namespace IAFoot.Learning
                 if (timedOut)
                 {
                     FinishEpisode("timeout");
-                    match.RestartRound(); // coupe aussi l'épisode des autres agents de l'arène (RoundEnding)
+                    match.RestartRound();
                     return;
                 }
             }
 
             if (demonstrator)
             {
-                // Le joueur est piloté ailleurs : l'action de cette décision sera connue à la suivante.
                 ResetDemonstration();
                 Array.Copy(observation, lastObservation, observation.Length);
                 lastActionIndex = -1;
@@ -340,8 +321,7 @@ namespace IAFoot.Learning
             }
         }
 
-        // ------------------------------------------------------------------ Épisodes
-
+        // Épisodes
         void BeginEpisode()
         {
             episodeActive = true;
@@ -375,7 +355,6 @@ namespace IAFoot.Learning
             player.SetMoveInput(Vector3.zero);
         }
 
-        /// <summary>Clôt la transition ouverte à la décision précédente ; `observation` contient l'observation suivante.</summary>
         void RecordTransition(bool terminated, bool truncated)
         {
             if (demonstrator)
@@ -391,10 +370,7 @@ namespace IAFoot.Learning
             step++;
         }
 
-        /// <summary>
-        /// Action jouée depuis la décision précédente, dans le format de <see cref="FootActions"/> (repère d'équipe) :
-        /// déplacement moyen, tir (intensité maximale) et tacle. Python la ramène à la ligne la plus proche de sa table.
-        /// </summary>
+        // Démonstrations
         void WriteDemonstrationAction()
         {
             Vector3 move = demoMoveCount > 0 ? demoMoveSum / demoMoveCount : player.MoveInput;

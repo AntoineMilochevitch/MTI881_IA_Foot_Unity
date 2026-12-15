@@ -5,7 +5,7 @@ using System.Text;
 
 namespace IAFoot.Learning
 {
-    /// <summary>Tableau numérique à N dimensions (float32 ou int32), stocké à plat ligne par ligne.</summary>
+    // Tenseurs
     public sealed class Tensor
     {
         public readonly int[] Shape;
@@ -62,12 +62,7 @@ namespace IAFoot.Learning
         }
     }
 
-    /// <summary>
-    /// Message échangé entre Unity et Python, dans les deux sens.
-    /// Trame : "IAFT" | uint32 taille de l'en-tête | uint32 taille des données | en-tête JSON UTF-8 | données binaires.
-    /// L'en-tête contient un champ "type" et un champ "tensors" qui décrit chaque tenseur du bloc binaire
-    /// (dtype, shape, offset, nbytes). Tout est en little-endian.
-    /// </summary>
+    // Message réseau
     public sealed class Message
     {
         const int MaxSectionBytes = 1 << 30;
@@ -88,6 +83,7 @@ namespace IAFoot.Learning
 
         public string Type => Header.GetString("type", string.Empty);
 
+        // Encodage
         public byte[] Encode()
         {
             var header = new Dictionary<string, object>(Header);
@@ -124,7 +120,7 @@ namespace IAFoot.Learning
             return frame;
         }
 
-        /// <summary>Lit un message complet sur un flux (bloquant). Lève EndOfStreamException si le flux se ferme.</summary>
+        // Décodage
         public static Message Read(Stream stream)
         {
             var prefix = new byte[12];
@@ -147,7 +143,6 @@ namespace IAFoot.Learning
             return Decode(headerBytes, payload);
         }
 
-        /// <summary>Décode une trame complète (ex : modèle sauvegardé dans un fichier .bytes).</summary>
         public static Message FromBytes(byte[] frame)
         {
             using (var stream = new MemoryStream(frame, false))

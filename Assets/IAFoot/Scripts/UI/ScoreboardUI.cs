@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace IAFoot
 {
-    /// <summary>Affiche le score, le texte des règles (chrono...) et les messages (coup d'envoi, but, fin de match).</summary>
+    // Tableau de score
     public class ScoreboardUI : MonoBehaviour
     {
         [SerializeField] MatchManager match;
@@ -23,7 +23,6 @@ namespace IAFoot
         int shownBlue = -1;
         int shownRed = -1;
 
-        /// <summary>Configuration depuis l'outil éditeur.</summary>
         public void Configure(MatchManager targetMatch, Text score, Text status, Text message)
         {
             match = targetMatch;
@@ -32,6 +31,7 @@ namespace IAFoot
             messageText = message;
         }
 
+        // Abonnements
         void OnEnable()
         {
             if (!match)
@@ -57,6 +57,7 @@ namespace IAFoot
             match.MatchEnded -= OnMatchEnded;
         }
 
+        // Messages du match
         void OnRoundStarted()
         {
             if (match.kickoffFreezeDuration > 0.2f)
@@ -89,6 +90,7 @@ namespace IAFoot
             UpdateMessage(Time.deltaTime);
         }
 
+        // Affichage
         void UpdateScore()
         {
             int blue = match.GetScore(TeamId.Blue);
@@ -133,7 +135,6 @@ namespace IAFoot
                 return;
             }
 
-            // Apparition en "pop" puis fondu de sortie.
             float pop = Mathf.Clamp01(messageAge / messagePopTime);
             float scale = Mathf.Lerp(messagePopScale, 1f, 1f - (1f - pop) * (1f - pop));
             messageText.rectTransform.localScale = Vector3.one * scale;

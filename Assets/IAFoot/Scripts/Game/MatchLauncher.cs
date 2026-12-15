@@ -4,11 +4,7 @@ using UnityEngine;
 
 namespace IAFoot.Game
 {
-    /// <summary>
-    /// Prépare l'arène avec les choix de <see cref="MatchSettings"/>, puis l'active.
-    /// Dans la scène, l'arène et le TrainingBridge sont inactifs et chaque équipe a déjà 3 joueurs : on retire ceux
-    /// en trop et on choisit qui pilote chacun AVANT l'Awake des joueurs, des agents et du MatchManager.
-    /// </summary>
+    // Lancement du match
     public class MatchLauncher : MonoBehaviour
     {
         [SerializeField] AICatalog catalog;
@@ -20,10 +16,9 @@ namespace IAFoot.Game
 
         public MatchManager Match => arena;
         public AICatalog Catalog => catalog;
-        /// <summary>Joueur humain (null pendant la démonstration).</summary>
+
         public PlayerController Human { get; private set; }
 
-        /// <summary>Configuration par l'outil éditeur.</summary>
         public void Configure(AICatalog aiCatalog, MatchManager match, TrainingBridge trainingBridge, bool isDemo, Material indicator)
         {
             catalog = aiCatalog;
@@ -33,9 +28,10 @@ namespace IAFoot.Game
             indicatorMaterial = indicator;
         }
 
+        // Préparation
         void Awake()
         {
-            QualitySettings.vSyncCount = 1; // inutile de faire chauffer le PC au-delà de la fréquence de l'écran
+            QualitySettings.vSyncCount = 1;
             Time.timeScale = 1f;
 
             if (!demo)
@@ -52,7 +48,7 @@ namespace IAFoot.Game
             SetupRules();
 
             bridge.gameObject.SetActive(true);
-            arena.gameObject.SetActive(true); // les FootAgent s'inscrivent ici auprès du bridge
+            arena.gameObject.SetActive(true);
 
             foreach (KeyValuePair<string, TextAsset> pair in models)
             {
@@ -61,6 +57,7 @@ namespace IAFoot.Game
             }
         }
 
+        // Joueurs
         static void RemoveExtraPlayers(TeamSetup team, int teamSize)
         {
             for (int i = team.players.Count - 1; i >= teamSize; i--)
@@ -94,12 +91,12 @@ namespace IAFoot.Game
                 agent.enabled = false;
                 return;
             }
-            // Un comportement par IA : deux IA différentes peuvent jouer dans le même match.
+
             agent.ConfigureForPlay(entry.id, entry.teammateSlots, entry.opponentSlots, entry.observationFormat);
             models[entry.id] = entry.ModelFor(teamSize);
         }
 
-        /// <summary>La durée choisie décide de la fin du match : pas d'arrêt à 5 buts, et un match nul est possible.</summary>
+        // Durée du match
         void SetupRules()
         {
             arena.rules.RemoveAll(rule => rule is ScoreLimitRule);
@@ -107,7 +104,7 @@ namespace IAFoot.Game
             {
                 if (!(arena.rules[i] is TimeLimitRule shared))
                     continue;
-                // Les règles sont des assets partagés : on modifie une copie, jamais le fichier du projet.
+
                 TimeLimitRule rule = Instantiate(shared);
                 rule.matchDuration = (demo ? MatchSettings.DurationsInMinutes[0] : MatchSettings.DurationInMinutes) * 60f;
                 rule.goldenGoalOnDraw = false;
@@ -115,7 +112,7 @@ namespace IAFoot.Game
             }
             arena.autoRestartMatch = demo;
             if (!demo)
-                arena.matchOverDuration = MatchScreen.EndScreenDelay; // le message disparaît quand l'écran de fin arrive
+                arena.matchOverDuration = MatchScreen.EndScreenDelay;
         }
     }
 }

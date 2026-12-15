@@ -3,13 +3,7 @@ using UnityEngine.InputSystem;
 
 namespace IAFoot.Game
 {
-    /// <summary>
-    /// Commandes du jeu, avec passage automatique entre le clavier-souris et la manette (dernier appareil utilisé).
-    /// Clavier-souris : ZQSD / WASD ou flèches pour bouger, souris pour orienter le joueur, clic gauche pour tirer
-    /// (maintenir pour charger), clic droit ou Maj pour tacler, Espace pour sauter.
-    /// Manette : stick gauche pour bouger, stick droit pour s'orienter (sinon le joueur regarde où il va),
-    /// RT ou A pour tirer, B pour tacler, Y pour sauter.
-    /// </summary>
+    // Commandes du joueur
     [RequireComponent(typeof(PlayerController))]
     public class GamePlayerInput : MonoBehaviour
     {
@@ -24,15 +18,15 @@ namespace IAFoot.Game
         InputAction jump;
         int lastPausedFrame = -10;
 
-        /// <summary>Vrai si le dernier appareil utilisé est une manette.</summary>
         public bool UsingGamepad { get; private set; }
 
         void Awake() => player = GetComponent<PlayerController>();
 
+        // Activation
         void OnEnable()
         {
             move = new InputAction("Move", InputActionType.Value, expectedControlType: "Vector2");
-            // Positions physiques des touches : WASD en QWERTY = ZQSD en AZERTY.
+
             AddKeys("w", "s", "a", "d");
             AddKeys("upArrow", "downArrow", "leftArrow", "rightArrow");
             move.AddBinding("<Gamepad>/leftStick");
@@ -59,15 +53,16 @@ namespace IAFoot.Game
             player.CancelCharge();
         }
 
+        // Lecture par image
         void Update()
         {
-            if (Time.timeScale == 0f) // pause : un tir en cours de charge est annulé
+            if (Time.timeScale == 0f)
             {
                 player.CancelCharge();
                 lastPausedFrame = Time.frameCount;
                 return;
             }
-            if (Time.frameCount <= lastPausedFrame + 1) // l'appui qui a validé « Reprendre » ne doit pas faire tirer
+            if (Time.frameCount <= lastPausedFrame + 1)
                 return;
 
             UpdateDevice();
@@ -98,13 +93,13 @@ namespace IAFoot.Game
             Cursor.visible = !UsingGamepad;
         }
 
+        // Visée
         Vector3 StickAim()
         {
             Vector2 stick = aimStick.ReadValue<Vector2>();
             return stick.magnitude > StickDeadZone ? ToWorld(stick) : Vector3.zero;
         }
 
-        /// <summary>Direction du joueur vers le point visé par la souris, à la hauteur de ses pieds.</summary>
         Vector3 MouseAim()
         {
             Camera cam = Camera.main;
@@ -118,7 +113,6 @@ namespace IAFoot.Game
             return ray.GetPoint(distance) - player.Position;
         }
 
-        /// <summary>Directions relatives à la caméra : « haut » s'éloigne de l'écran.</summary>
         static Vector3 ToWorld(Vector2 input)
         {
             Camera cam = Camera.main;
@@ -130,6 +124,7 @@ namespace IAFoot.Game
             return Vector3.ClampMagnitude(right * input.x + forward * input.y, 1f);
         }
 
+        // Touches
         void AddKeys(string up, string down, string left, string right)
         {
             move.AddCompositeBinding("2DVector")

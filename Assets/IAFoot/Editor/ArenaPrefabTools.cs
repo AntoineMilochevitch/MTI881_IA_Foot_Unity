@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace IAFoot.EditorTools
 {
-    /// <summary>Enregistre l'arène de la scène en prefab et met en place sa duplication pour l'entraînement parallèle.</summary>
+    // Outils du prefab
     [InitializeOnLoad]
     public static class ArenaPrefabTools
     {
@@ -14,10 +14,7 @@ namespace IAFoot.EditorTools
 
         static ArenaPrefabTools() => EditorApplication.playModeStateChanged += WarnIfPrefabOutdated;
 
-        /// <summary>
-        /// Juste avant Play (en Play, Unity ne garde plus le lien entre l'arène et son prefab) : les copies
-        /// viennent du prefab, donc une modification non appliquée sur l'arène de la scène ne serait pas dupliquée.
-        /// </summary>
+        // Alerte prefab obsolète
         static void WarnIfPrefabOutdated(PlayModeStateChange change)
         {
             if (change != PlayModeStateChange.ExitingEditMode)
@@ -42,6 +39,7 @@ namespace IAFoot.EditorTools
             }
         }
 
+        // Menus d'entraînement parallèle
         [MenuItem("IA Foot/Entraînement parallèle/1. Enregistrer l'arène en prefab")]
         static void SaveArenaPrefabMenu()
         {
@@ -115,7 +113,6 @@ namespace IAFoot.EditorTools
             SyncPrefab(match);
         }
 
-        /// <summary>Crée (ou écrase) le prefab et relie l'arène de la scène à celui-ci.</summary>
         public static GameObject SaveArenaPrefab(MatchManager match)
         {
             EnsureFolder(PrefabFolder);
@@ -126,7 +123,6 @@ namespace IAFoot.EditorTools
                 return AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
             }
 
-            // Une arène issue d'un autre prefab (cas rare) devient indépendante avant d'être enregistrée.
             if (PrefabUtility.IsAnyPrefabInstanceRoot(root) && PrefabUtility.IsOutermostPrefabInstanceRoot(root))
                 PrefabUtility.UnpackPrefabInstance(root, PrefabUnpackMode.OutermostRoot, InteractionMode.UserAction);
 
@@ -140,17 +136,13 @@ namespace IAFoot.EditorTools
             return prefab;
         }
 
-        /// <summary>
-        /// Reporte dans le prefab les changements faits sur l'arène de la scène (ex : bascule entraînement / jeu),
-        /// pour que les copies créées par l'ArenaReplicator aient la même configuration.
-        /// </summary>
+        // Synchronisation du prefab
         public static void SyncPrefab(MatchManager match)
         {
             GameObject root = match ? match.gameObject : null;
             if (!root || !IsInstanceOfArenaPrefab(root))
                 return;
 
-            // Les changements faits via Undo.RecordObject ne deviennent des overrides qu'au flush de l'Undo (fin de frame).
             Undo.FlushUndoRecordObjects();
             foreach (Component component in root.GetComponentsInChildren<Component>(true))
             {
@@ -167,7 +159,6 @@ namespace IAFoot.EditorTools
             PrefabUtility.IsOutermostPrefabInstanceRoot(root)
             && PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(root) == PrefabPath;
 
-        /// <summary>Arène de la sélection, sinon la première de la scène.</summary>
         static MatchManager FindSceneArena()
         {
             if (Selection.activeGameObject)
@@ -204,6 +195,7 @@ namespace IAFoot.EditorTools
             return outside;
         }
 
+        // Utilitaires
         static void EnsureFolder(string path)
         {
             if (AssetDatabase.IsValidFolder(path))
